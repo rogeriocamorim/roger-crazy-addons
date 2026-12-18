@@ -1,7 +1,7 @@
 local ADDON, ns = ...
 
 local C, W = ns.C, ns.W
-local WIDTH, HEIGHT = 760, 484
+local WIDTH, HEIGHT = 780, 484
 local SIDE_W, CONTENT_W = 160, 276
 
 local frame, preview, previewSource
