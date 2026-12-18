@@ -188,9 +188,18 @@ SlashCmdList.PRICEGRAPHFOREVER = function(msg)
     else
       Print("usage: /pgf item <shift-click an item, or an item ID>")
     end
+  elseif cmd == "watch" or cmd == "w" then
+    local rest = (msg or ""):match("^%s*%S+%s*(.*)$")
+    local link = ns.LinkFromText(rest)
+    if link then
+      ns.ToggleWatch(link)
+    else
+      ns.ToggleWatchlist()
+    end
   elseif cmd == "help" then
     Print("/pgf opens the settings window")
     Print("/pgf item <item> opens an item's price history (or Alt+click the item)")
+    Print("/pgf watch opens the watchlist; /pgf watch <item> watches or unwatches an item")
     Print("/pgf toggle turns the tooltip graph on or off")
     Print("/pgf reset restores the default settings")
   else

@@ -26,6 +26,7 @@ local function Refresh()
     name = GetItemInfo(tonumber(id) or 0) or ("Item " .. (id or "?"))
   end
   header.name:SetText((color or ns.Hex(C.text)) .. name .. "|r")
+  header.watch:Refresh()
 
   local price, age = ns.CurrentPrice(link)
   local parts = {}
@@ -125,10 +126,23 @@ local function Build()
   header.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   header.name = ns.Text(header, "semibold", 15, C.text)
   header.name:SetPoint("TOPLEFT", header.icon, "TOPRIGHT", 10, -1)
-  header.name:SetPoint("RIGHT", header, "RIGHT", -230, 0)
+  header.name:SetPoint("RIGHT", header, "RIGHT", -330, 0)
   header.sub = ns.Text(header, "regular", 11, C.textDim)
   header.sub:SetPoint("BOTTOMLEFT", header.icon, "BOTTOMRIGHT", 10, 1)
-  header.sub:SetPoint("RIGHT", header, "RIGHT", -230, 0)
+  header.sub:SetPoint("RIGHT", header, "RIGHT", -330, 0)
+
+  local watch = W.Button(header, "Watch", function()
+    if current then ns.ToggleWatch(current) end
+  end, 92)
+  watch:SetPoint("TOPRIGHT", header, "TOPRIGHT", -222, -16)
+  watch:SetHeight(26)
+  function watch:Refresh()
+    local on = current and ns.IsWatched(current)
+    self.text:SetText(on and "Watching" or "Watch")
+    ns.SetColor(self.text, on and C.accent or C.text)
+  end
+  header.watch = watch
+  ns.OnWatchChanged(function() watch:Refresh() end)
 
   local range = W.Segmented(header, "Range", "historyRange", { { 7, "7d" }, { 14, "14d" }, { 30, "30d" }, { "all", "All" } })
   range:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 6)

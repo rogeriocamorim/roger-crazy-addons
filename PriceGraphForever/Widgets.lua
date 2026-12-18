@@ -83,7 +83,7 @@ function W.CloseButton(parent)
   return b
 end
 
-function W.Window(name, width, height, title, subtitle)
+function W.Window(name, width, height, title, subtitle, keepOnEscape)
   local f = CreateFrame("Frame", name, UIParent)
   f:SetSize(width, height)
   f:SetPoint("CENTER")
@@ -129,7 +129,7 @@ function W.Window(name, width, height, title, subtitle)
   close:SetScript("OnClick", function() f:Hide() end)
 
   f.bar = bar
-  if name then
+  if name and not keepOnEscape then
     tinsert(UISpecialFrames, name)
   end
   f:Hide()
@@ -323,6 +323,7 @@ function W.Button(parent, text, onClick, width)
   local t = ns.Text(b, "medium", 12)
   t:SetPoint("CENTER")
   t:SetText(text)
+  b.text = t
   b:SetScript("OnClick", onClick)
   return b
 end

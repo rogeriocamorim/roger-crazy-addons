@@ -21,6 +21,9 @@ ns.defaults = {
 
   altClick = true,       -- Alt+click an item opens the price history window
   historyRange = 30,     -- 7, 14, 30 or "all" in the history window
+
+  watchMark = true,      -- say "Watched" on the tooltip card of watched items
+  watchSort = "change",  -- "change" (biggest drop first) or "name"
 }
 
 local listeners = {}

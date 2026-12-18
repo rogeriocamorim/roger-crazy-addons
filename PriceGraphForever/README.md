@@ -22,8 +22,18 @@ Type `/pgf` (or `/pricegraph`) to open the settings window, also listed under Es
 - Hover the graph to see a day's lowest price, highest low, how many were listed and how it compares to the average
 - Header shows Auctionator's current price and how long ago it was scanned
 
+## Watchlist
+Press **Watch** in an item's price history window, or type `/pgf watch <item>`, to add it to your watchlist. `/pgf watch` opens the watchlist panel.
+
+- Each row shows the item, Auctionator's current price and how far that is from the item's 7-day average (green below average, orange above)
+- Sort by biggest drop or by name; scroll with the mouse wheel
+- Click a row to open its price history, right-click to stop watching; hover a row for the item's tooltip and graph
+- Watched items say "Watched" on their tooltip graph (can be turned off)
+- The panel refreshes every 30 seconds and right after you close the auction house, and reopens at login if you left it open
+
 ## Commands
 - `/pgf` opens or closes the settings window
+- `/pgf watch` opens or closes the watchlist; `/pgf watch <item>` watches or unwatches an item
 - `/pgf item <item>` opens an item's price history (shift-click the item into the command, or give its item ID)
 - `/pgf toggle` turns the tooltip graph on or off
 - `/pgf reset` restores the default settings

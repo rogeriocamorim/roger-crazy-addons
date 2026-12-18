@@ -245,8 +245,9 @@ function ns.CreateBlock(parent)
   b.plot = CreateFrame("Frame", nil, b)
   b.plot:SetScript("OnSizeChanged", function() b:Draw() end)
 
-  function b:SetData(hist)
+  function b:SetData(hist, link)
     self.data = hist
+    self.link = link
     self:Layout()
   end
 
@@ -254,7 +255,11 @@ function ns.CreateBlock(parent)
     local h = self.data
     if not h then return end
     local o = ns.Options()
-    self.title:SetText("Auction Price History (" .. (h.days or o.days) .. " Days)")
+    if o.watchMark and self.link and ns.IsWatched and ns.IsWatched(self.link) then
+      self.title:SetText("Price History (" .. (h.days or o.days) .. " Days)  " .. ns.Hex(C.textMuted) .. "Watched|r")
+    else
+      self.title:SetText("Auction Price History (" .. (h.days or o.days) .. " Days)")
+    end
 
     local pct = math.floor(h.change * 100 + 0.5)
     local cc = (pct > 0 and C.success) or (pct < 0 and C.warning) or C.textDim
@@ -370,7 +375,7 @@ local function OnItem(tooltip, early)
   b:SetPoint("LEFT", tooltip, "LEFT", 6, 0)
   b:SetPoint("RIGHT", tooltip, "RIGHT", -6, 0)
   b:Show()
-  b:SetData(hist)
+  b:SetData(hist, link)
   tooltip:Show()
 end
 

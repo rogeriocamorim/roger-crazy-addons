@@ -16,7 +16,7 @@ local function UpdatePreview()
     hist = ns.SampleHistory(ns.Get("days"))
     previewSource:SetText("Showing sample prices. Hover an item you scanned to preview it.")
   end
-  preview:SetData(hist)
+  preview:SetData(hist, ns.lastLink)
 end
 
 -- Stack cards top to bottom inside a page.
@@ -91,6 +91,19 @@ local function BuildPages(content)
   Stack(p, { f1, f2 })
   pages.footer = p
 
+  -- Watchlist
+  p = CreateFrame("Frame", nil, content)
+  p:SetAllPoints()
+  local w1 = W.Card(p, "Watchlist")
+  w1:Add(W.Toggle(w1, "Mark watched items", "watchMark", "Says \"Watched\" on their tooltip graph"), 40)
+  local wRow = CreateFrame("Frame", nil, w1)
+  local wOpen = W.Button(wRow, "Open watchlist", function() ns.ToggleWatchlist() end, 160)
+  wOpen:SetPoint("LEFT")
+  w1:Add(wRow, 30)
+  w1:Add(W.Note(w1, "Watch an item from its price history window (Alt+click it) or with /pgf watch <item>. Click a row to open its history, right-click to stop watching."), 44)
+  Stack(p, { w1 })
+  pages.watchlist = p
+
   return pages
 end
 
@@ -121,7 +134,7 @@ local function Build()
 
   local hint = ns.Text(side, "regular", 11, C.textMuted)
   hint:SetPoint("BOTTOMLEFT", 16, 14)
-  hint:SetText("/pgf toggle  ·  /pgf reset")
+  hint:SetText("/pgf help for commands")
 
   -- Pages
   local content = CreateFrame("Frame", nil, frame)
@@ -135,6 +148,7 @@ local function Build()
     { "history", "History" },
     { "graph", "Graph" },
     { "footer", "Footer" },
+    { "watchlist", "Watchlist" },
   }, function(key)
     for k, page in pairs(pages) do
       page:SetShown(k == key)
