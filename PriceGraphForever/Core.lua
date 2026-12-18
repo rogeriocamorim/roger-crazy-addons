@@ -18,6 +18,9 @@ end
 -- Axis label: the largest denomination only.
 function ns.ShortMoney(copper)
   copper = math.floor(copper + 0.5)
+  if copper < 0 then
+    return "-" .. ns.ShortMoney(-copper)
+  end
   if copper >= 10000 then
     local g = copper / 10000
     local text = g >= 10 and string.format("%d", g) or (string.format("%.1f", g):gsub("%.0$", ""))
@@ -31,7 +34,7 @@ end
 ---------------------------------------------------------------------------
 -- Price history from Auctionator
 ---------------------------------------------------------------------------
-local function KeyFromLink(link)
+function ns.KeyFromLink(link)
   local A = rawget(_G, "Auctionator")
   if A and A.Utilities and type(A.Utilities.BasicDBKeyFromLink) == "function" then
     local ok, key = pcall(A.Utilities.BasicDBKeyFromLink, link)
@@ -42,13 +45,48 @@ local function KeyFromLink(link)
   return link and link:match("item:(%d+)")
 end
 
-local function Today(newestDay)
+-- Auctionator's day number for today (its scan days), or nil.
+function ns.Today()
   local A = rawget(_G, "Auctionator")
   local day0 = A and A.Constants and A.Constants.SCAN_DAY_0
   if type(day0) == "number" then
     return math.floor((time() - day0) / 86400)
   end
-  return newestDay
+  return nil
+end
+
+-- Auctionator's raw history entries for a key (empty table when none).
+function ns.AuctionatorEntries(key)
+  local A = rawget(_G, "Auctionator")
+  if not (key and A and A.Database and type(A.Database.GetPriceHistory) == "function") then
+    return {}
+  end
+  local ok, entries = pcall(A.Database.GetPriceHistory, A.Database, key)
+  return (ok and type(entries) == "table") and entries or {}
+end
+
+-- Every known day for an item: day -> { low, high, qty }, from Auctionator,
+-- then filled with this addon's own snapshot for days Auctionator dropped.
+function ns.GetDays(link)
+  local key = link and ns.KeyFromLink(link)
+  if not key then return nil end
+  local map = {}
+  for _, e in ipairs(ns.AuctionatorEntries(key)) do
+    local low = e.minSeen or e.maxSeen
+    if type(e.rawDay) == "number" and low then
+      map[e.rawDay] = { low = low, high = math.max(e.maxSeen or low, low), qty = e.available }
+    end
+  end
+  local snap = ns.DB().snap and ns.DB().snap[key]
+  if snap then
+    for day, v in pairs(snap) do
+      day = tonumber(day)
+      if day and not map[day] and v[1] then
+        map[day] = { low = v[1], high = v[2] or v[1], qty = v[3] }
+      end
+    end
+  end
+  return map, key
 end
 
 -- Adds avg/min/max/current/listed/trend/change to a history table.
@@ -71,49 +109,33 @@ function ns.Summarize(hist)
 end
 
 -- { today, first, points = { {day, low, high, qty}, ... }, avg, ... } for the
--- configured number of days, or nil when fewer than minDays days have data.
-function ns.GetHistory(link, days, minDays)
+-- given number of days (or "all"), or nil when fewer than minDays days have data.
+-- allowOne: also return a single day (the tooltip shows it with a hint).
+function ns.GetHistory(link, days, minDays, allowOne)
   days = days or ns.Get("days")
   minDays = minDays or ns.Get("minDays")
-  local A = rawget(_G, "Auctionator")
-  if not (link and A and A.Database and type(A.Database.GetPriceHistory) == "function") then
-    return nil
-  end
-  local key = KeyFromLink(link)
-  if not key then
-    return nil
-  end
-  local ok, entries = pcall(A.Database.GetPriceHistory, A.Database, key)
-  if not ok or type(entries) ~= "table" or #entries == 0 then
-    return nil
-  end
+  local map = ns.GetDays(link)
+  if not map then return nil end
 
   local newest, oldest
-  for _, e in ipairs(entries) do
-    if type(e.rawDay) == "number" then
-      if not newest or e.rawDay > newest then newest = e.rawDay end
-      if not oldest or e.rawDay < oldest then oldest = e.rawDay end
-    end
+  for day in pairs(map) do
+    if not newest or day > newest then newest = day end
+    if not oldest or day < oldest then oldest = day end
   end
-  local today = Today(newest)
-  if not today then
-    return nil
-  end
+  if not newest then return nil end
+  local today = ns.Today() or newest
   if days == "all" then
-    days = math.max(2, today - (oldest or today) + 1)
+    days = math.max(2, today - oldest + 1)
   end
   local first = today - (days - 1)
 
   local points = {}
-  for _, e in ipairs(entries) do
-    local day = e.rawDay
-    local low = e.minSeen or e.maxSeen
-    local high = e.maxSeen or e.minSeen
-    if type(day) == "number" and day >= first and day <= today and low then
-      points[#points + 1] = { day = day, low = low, high = math.max(high, low), qty = e.available }
+  for day, v in pairs(map) do
+    if day >= first and day <= today then
+      points[#points + 1] = { day = day, low = v.low, high = v.high, qty = v.qty }
     end
   end
-  if #points < math.max(2, minDays) then
+  if #points < math.max(2, minDays) and not (allowOne and #points == 1) then
     return nil
   end
   table.sort(points, function(a, b) return a.day < b.day end)
@@ -196,10 +218,13 @@ SlashCmdList.PRICEGRAPHFOREVER = function(msg)
     else
       ns.ToggleWatchlist()
     end
+  elseif cmd == "craft" or cmd == "crafts" then
+    ns.ShowCrafts()
   elseif cmd == "help" then
     Print("/pgf opens the settings window")
     Print("/pgf item <item> opens an item's price history (or Alt+click the item)")
     Print("/pgf watch opens the watchlist; /pgf watch <item> watches or unwatches an item")
+    Print("/pgf craft opens the craft margins (what is worth crafting now)")
     Print("/pgf toggle turns the tooltip graph on or off")
     Print("/pgf reset restores the default settings")
   else

@@ -119,6 +119,20 @@ local function BuildPages(content)
   Stack(p, { d1, d2 })
   pages.deals = p
 
+  -- Crafting
+  p = CreateFrame("Frame", nil, content)
+  p:SetAllPoints()
+  local k1 = W.Card(p, "Crafted items")
+  k1:Add(W.Toggle(k1, "Craft cost and profit", "footerCraft", "A line under the tooltip graph"), 40)
+  k1:Add(W.Toggle(k1, "Margin graph in the tooltip", "marginTooltip", "Small cost vs price graph"), 40)
+  local kRow = CreateFrame("Frame", nil, k1)
+  local kOpen = W.Button(kRow, "What to craft", function() ns.ShowCrafts() end, 160)
+  kOpen:SetPoint("LEFT")
+  k1:Add(kRow, 30)
+  k1:Add(W.Note(k1, "Recipes are read when you open a profession window. Profit is the auction price minus 5% auction cut minus reagent cost (cheaper of auction and merchant)."), 58)
+  Stack(p, { k1 })
+  pages.crafting = p
+
   return pages
 end
 
@@ -165,6 +179,7 @@ local function Build()
     { "footer", "Footer" },
     { "watchlist", "Watchlist" },
     { "deals", "Deals" },
+    { "crafting", "Crafting" },
   }, function(key)
     for k, page in pairs(pages) do
       page:SetShown(k == key)

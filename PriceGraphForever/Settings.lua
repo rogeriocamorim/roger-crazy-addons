@@ -32,6 +32,11 @@ ns.defaults = {
   dealAlert = true,      -- chat alert for deals while browsing
   dealSound = true,      -- play a sound with the alert
   alertScope = "watched", -- "watched" or "all" items alert
+
+  historyTab = "price",  -- "price" or "margin" in the history window
+  craftSort = "today",   -- craft list order: "today" (profit now) or "avg" (7-day average)
+  footerCraft = true,    -- craft cost / profit line on the tooltip graph of crafted items
+  marginTooltip = false, -- small margin graph on the tooltip of crafted items
 }
 
 local listeners = {}

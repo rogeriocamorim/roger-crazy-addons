@@ -41,8 +41,20 @@ Prices are compared with the item's 7-day average. Below it by your deal thresho
 
 Auctionator's own shopping tab is not changed.
 
+## Crafting margins
+Open each of your profession windows once and its recipes are remembered (Enchanting too, for recipes that make an item).
+
+- Tooltips of items you can craft get a line: craft cost on the left, profit on the right. Profit is the auction price minus the 5% auction house cut minus the reagent cost; each reagent uses the cheaper of its auction price and what a merchant sells it for
+- An optional small margin graph in the tooltip shows AH price vs craft cost (Crafting page of `/pgf`, off by default)
+- The price history window has a **Margin** tab: AH price and craft cost per day, profit bars (green above zero, orange below), and a hover tooltip per day. Days where a reagent had no scan use its last earlier price and are drawn hollow
+- Under it, a weekday chart averages craft cost and AH price per day of the week and names the best day to buy reagents and the best day to sell. It needs at least 2 scans on every weekday first
+- On the left, **Your recipes** lists everything you can craft, sorted by profit now or by 7-day average profit. `/pgf craft` opens it
+
+The add-on keeps its own daily copy of prices (up to 90 days) for watched items, the items you craft and their reagents, so the graphs can go back further than Auctionator's own price history setting.
+
 ## Commands
 - `/pgf` opens or closes the settings window
+- `/pgf craft` opens the craft margins
 - `/pgf watch` opens or closes the watchlist; `/pgf watch <item>` watches or unwatches an item
 - `/pgf item <item>` opens an item's price history (shift-click the item into the command, or give its item ID)
 - `/pgf toggle` turns the tooltip graph on or off

@@ -227,6 +227,16 @@ local TREND = {
 }
 
 ns.blocks = {}
+ns.MARGIN_H = 58
+
+-- Extra tooltip height for a crafted item's footer line and margin sparkline.
+function ns.BlockExtra(link)
+  if not (link and ns.RecipeFor and ns.RecipeFor(link)) then return 0 end
+  local extra = 0
+  if ns.Get("footerCraft") then extra = extra + 16 end
+  if ns.Get("marginTooltip") and ns.GetMargin(link, ns.Get("days")) then extra = extra + ns.MARGIN_H end
+  return extra
+end
 
 function ns.CreateBlock(parent)
   local b = CreateFrame("Frame", nil, parent)
@@ -241,9 +251,20 @@ function ns.CreateBlock(parent)
   b.current = ns.Text(b, "regular", 11, C.textDim)
   b.listed = ns.Text(b, "regular", 11, C.textDim)
   b.listed:SetJustifyH("RIGHT")
+  b.craft = ns.Text(b, "regular", 11, C.textDim)
+  b.profit = ns.Text(b, "regular", 11, C.textDim)
+  b.profit:SetJustifyH("RIGHT")
+  b.mlabel = ns.Text(b, "medium", 10, C.textMuted)
+  b.mlabel:SetText("Craft margin  " .. ns.Hex(C.cyan) .. "AH|r  " .. ns.Hex(C.textDim) .. "cost|r")
 
   b.plot = CreateFrame("Frame", nil, b)
   b.plot:SetScript("OnSizeChanged", function() b:Draw() end)
+  b.note = ns.Text(b.plot, "medium", 11, C.textMuted)
+  b.note:SetPoint("TOP", 0, -6)
+  b.note:SetJustifyH("CENTER")
+  b.note:SetText("Only one day scanned so far.\nThe trend appears after a scan on another day.")
+  b.mplot = CreateFrame("Frame", nil, b)
+  b.mplot:SetScript("OnSizeChanged", function() b:Draw() end)
 
   function b:SetData(hist, link)
     self.data = hist
@@ -261,13 +282,15 @@ function ns.CreateBlock(parent)
       self.title:SetText("Auction Price History (" .. (h.days or o.days) .. " Days)")
     end
 
+    local single = #h.points < 2
+    self.note:SetShown(single)
     local pct = math.floor(h.change * 100 + 0.5)
     local cc = (pct > 0 and C.success) or (pct < 0 and C.warning) or C.textDim
-    self.change:SetText((pct > 0 and "+" or "") .. pct .. "%")
-    ns.SetColor(self.change, cc)
+    self.change:SetText(single and "1 day" or ((pct > 0 and "+" or "") .. pct .. "%"))
+    ns.SetColor(self.change, single and C.textMuted or cc)
 
     -- Deal / High tag in place of the change, against the 7-day average
-    if o.dealTag and ns.DealTag and not h.sample then
+    if o.dealTag and ns.DealTag and not h.sample and not single then
       local avg = h.avg
       if h.days ~= 7 and self.link then
         local h7 = ns.GetHistory(self.link, 7, 2)
@@ -281,6 +304,38 @@ function ns.CreateBlock(parent)
     end
 
     local y = 8
+    -- Crafted items: cost / profit line and an optional margin sparkline
+    local left, right
+    if o.footerCraft and self.link and not h.sample and ns.CraftParts then
+      left, right = ns.CraftParts(self.link)
+    end
+    self.craft:SetShown(left ~= nil)
+    self.profit:SetShown(left ~= nil)
+    if left then
+      self.craft:ClearAllPoints()
+      self.craft:SetPoint("BOTTOMLEFT", 10, y)
+      self.craft:SetText(left)
+      self.profit:ClearAllPoints()
+      self.profit:SetPoint("BOTTOMRIGHT", -10, y)
+      self.profit:SetText(right or "")
+      y = y + 16
+    end
+    self.margin = nil
+    if o.marginTooltip and self.link and not h.sample and ns.GetMargin then
+      self.margin = ns.GetMargin(self.link, o.days)
+    end
+    self.mplot:SetShown(self.margin ~= nil)
+    self.mlabel:SetShown(self.margin ~= nil)
+    if self.margin then
+      self.mplot:ClearAllPoints()
+      self.mplot:SetPoint("BOTTOMLEFT", 8, y)
+      self.mplot:SetPoint("RIGHT", self, "RIGHT", -8, 0)
+      self.mplot:SetHeight(ns.MARGIN_H - 18)
+      self.mlabel:ClearAllPoints()
+      self.mlabel:SetPoint("BOTTOMLEFT", 10, y + ns.MARGIN_H - 16)
+      y = y + ns.MARGIN_H
+    end
+
     self.current:SetShown(o.footerCurrent)
     self.listed:SetShown(o.footerCurrent)
     if o.footerCurrent then
@@ -310,6 +365,9 @@ function ns.CreateBlock(parent)
   function b:Draw()
     if self.data then
       ns.Render(self.plot, self.data, ns.Options())
+    end
+    if ns.RenderMargin then
+      ns.RenderMargin(self.mplot, self.margin, true)
     end
   end
 
@@ -354,7 +412,7 @@ local function OnItem(tooltip, early)
 
   local _, link = tooltip:GetItem()
   if not link then return end
-  local hist = ns.GetHistory(link)
+  local hist = ns.GetHistory(link, nil, nil, true)
   if not hist then return end
   tooltip.pgfAdded = true
 
@@ -369,7 +427,7 @@ local function OnItem(tooltip, early)
     fh = size
   end
   fh = fh or 12
-  local lines = math.ceil(BLOCK_H / (fh + 2))
+  local lines = math.ceil((BLOCK_H + ns.BlockExtra(link)) / (fh + 2))
 
   tooltip:AddLine(" ")
   tooltip:AddLine("|T" .. WHITE .. ":1:" .. BLOCK_W .. "|t") -- sets a minimum width; hidden under the block

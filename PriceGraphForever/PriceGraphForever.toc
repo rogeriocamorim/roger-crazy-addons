@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: PriceGraphForever
 ## Notes: 7-day auction house price graph (from Auctionator scans) in item tooltips. /pgf for settings.
-## Version: 1.4.0
+## Version: 1.5.0
 ## Author: rogeriocamorim
 ## X-Website: https://github.com/rogeriocamorim/roger-crazy-addons
 ## X-License: MIT
@@ -14,6 +14,9 @@ Settings.lua
 Theme.lua
 Widgets.lua
 Core.lua
+Snapshot.lua
+Crafting.lua
+Margin.lua
 Graph.lua
 History.lua
 Watchlist.lua
