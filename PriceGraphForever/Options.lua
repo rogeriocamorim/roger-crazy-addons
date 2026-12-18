@@ -52,7 +52,15 @@ local function BuildPages(content)
   h1:Add(W.Segmented(h1, "Days shown", "days", { { 3, "3" }, { 7, "7" }, { 14, "14" }, { 30, "30" } }), 50)
   h1:Add(W.Segmented(h1, "Days with data needed", "minDays", { { 2, "2" }, { 3, "3" }, { 4, "4" }, { 5, "5" } }), 50)
   h1:Add(W.Note(h1, "Auctionator only keeps as many days as its own \"price history\" setting allows, so long ranges show what it kept."), 28)
-  Stack(p, { h1 })
+  local h2 = W.Card(p, "Price history window")
+  h2:Add(W.Toggle(h2, "Alt+click opens it", "altClick", "Alt+click an item, or type /pgf item <item>"), 40)
+  local openRow = CreateFrame("Frame", nil, h2)
+  local open = W.Button(openRow, "Open for last item", function()
+    if ns.lastLink then ns.ShowHistory(ns.lastLink) end
+  end, 170)
+  open:SetPoint("LEFT")
+  h2:Add(openRow, 30)
+  Stack(p, { h1, h2 })
   pages.history = p
 
   -- Graph

@@ -88,15 +88,19 @@ function ns.GetHistory(link, days, minDays)
     return nil
   end
 
-  local newest
+  local newest, oldest
   for _, e in ipairs(entries) do
-    if type(e.rawDay) == "number" and (not newest or e.rawDay > newest) then
-      newest = e.rawDay
+    if type(e.rawDay) == "number" then
+      if not newest or e.rawDay > newest then newest = e.rawDay end
+      if not oldest or e.rawDay < oldest then oldest = e.rawDay end
     end
   end
   local today = Today(newest)
   if not today then
     return nil
+  end
+  if days == "all" then
+    days = math.max(2, today - (oldest or today) + 1)
   end
   local first = today - (days - 1)
 
@@ -114,6 +118,35 @@ function ns.GetHistory(link, days, minDays)
   end
   table.sort(points, function(a, b) return a.day < b.day end)
   return ns.Summarize({ today = today, first = first, days = days, points = points })
+end
+
+-- Auctionator's current price and its age in days for a link (either may be nil).
+function ns.CurrentPrice(link)
+  local api = rawget(_G, "Auctionator") and Auctionator.API and Auctionator.API.v1
+  if not api then return nil end
+  local price, age
+  if type(api.GetAuctionPriceByItemLink) == "function" then
+    local ok, v = pcall(api.GetAuctionPriceByItemLink, ADDON, link)
+    if ok then price = v end
+  end
+  if type(api.GetAuctionAgeByItemLink) == "function" then
+    local ok, v = pcall(api.GetAuctionAgeByItemLink, ADDON, link)
+    if ok then age = v end
+  end
+  return price, age
+end
+
+-- Pull an item link (or "item:ID") out of slash command text.
+function ns.LinkFromText(text)
+  if not text then return nil end
+  local link = text:match("(|c%x+|Hitem:.-|h.-|h|r)") or text:match("(|Hitem:.-|h.-|h)")
+  if link then return link end
+  local id = tonumber(text:match("^%s*(%d+)%s*$"))
+  if id then
+    local _, l = GetItemInfo(id)
+    return l or ("item:" .. id)
+  end
+  return nil
 end
 
 -- Made-up prices for the settings preview when no item has been seen yet.
@@ -148,8 +181,16 @@ SlashCmdList.PRICEGRAPHFOREVER = function(msg)
   elseif cmd == "reset" then
     ns.ResetSettings()
     Print("settings reset to defaults")
+  elseif cmd == "item" then
+    local link = ns.LinkFromText((msg or ""):match("^%s*%S+%s*(.*)$"))
+    if link then
+      ns.ShowHistory(link)
+    else
+      Print("usage: /pgf item <shift-click an item, or an item ID>")
+    end
   elseif cmd == "help" then
     Print("/pgf opens the settings window")
+    Print("/pgf item <item> opens an item's price history (or Alt+click the item)")
     Print("/pgf toggle turns the tooltip graph on or off")
     Print("/pgf reset restores the default settings")
   else

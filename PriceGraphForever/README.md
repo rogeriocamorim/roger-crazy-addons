@@ -15,8 +15,16 @@ Type `/pgf` (or `/pricegraph`) to open the settings window, also listed under Es
 - **Graph:** turn each part on or off (line, area, dots, average, grid, band, quantity bars)
 - **Footer:** turn each footer line on or off, or reset everything to defaults
 
+## Price history window
+**Alt+click** any item (bags, chat links, loot) or type `/pgf item <item>` to open a large, resizable graph of that item's prices.
+
+- Ranges: 7, 14, 30 days or everything Auctionator kept
+- Hover the graph to see a day's lowest price, highest low, how many were listed and how it compares to the average
+- Header shows Auctionator's current price and how long ago it was scanned
+
 ## Commands
 - `/pgf` opens or closes the settings window
+- `/pgf item <item>` opens an item's price history (shift-click the item into the command, or give its item ID)
 - `/pgf toggle` turns the tooltip graph on or off
 - `/pgf reset` restores the default settings
 

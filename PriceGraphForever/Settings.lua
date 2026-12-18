@@ -18,6 +18,9 @@ ns.defaults = {
 
   footerStats = true,
   footerCurrent = true,
+
+  altClick = true,       -- Alt+click an item opens the price history window
+  historyRange = 30,     -- 7, 14, 30 or "all" in the history window
 }
 
 local listeners = {}

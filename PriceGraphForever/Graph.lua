@@ -89,13 +89,16 @@ function ns.Render(plot, data, o)
     hi = math.max(hi, data.avg)
   end
   if hi == lo then lo, hi = lo * 0.9, hi * 1.1 + 1 end
-  local step = NiceStep(hi - lo, 4)
+  local step = NiceStep(hi - lo, math.max(4, math.floor(ph / 35)))
   local yMin = math.floor(lo / step) * step
   local yMax = math.ceil(hi / step) * step
   if yMax == yMin then yMax = yMin + step end
 
   local function X(day) return left + (day - data.first) / math.max(1, days - 1) * pw end
   local function Y(v) return bottom + (v - yMin) / (yMax - yMin) * ph end
+
+  -- Geometry for hover handling (history window)
+  plot.pgfGeom = { X = X, Y = Y, left = left, pw = pw, bottom = bottom, ph = ph, data = data }
 
   -- Horizontal grid + price labels
   local v = yMin
@@ -112,7 +115,9 @@ function ns.Render(plot, data, o)
   end
 
   -- Vertical grid + day labels (weekday names up to 7 days, dates beyond)
-  local every = (days <= 7 and 1) or (days <= 14 and 2) or 5
+  local maxLabels = math.max(4, math.floor(pw / 48))
+  local every = (days <= 7 and 1) or math.max(1, math.ceil(days / maxLabels))
+  if days > 7 and days <= 14 then every = 2 end
   local now = time()
   for d = data.first, data.today do
     if (data.today - d) % every == 0 then
