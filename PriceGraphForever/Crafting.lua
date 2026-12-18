@@ -18,7 +18,9 @@ ns.Recipes = Recipes
 
 function ns.RecipeFor(link)
   local key = link and ns.KeyFromLink(link)
-  return key and Recipes()[key]
+  local r = key and Recipes()[key]
+  if r and ns.FixRecipeLinks then ns.FixRecipeLinks(r) end
+  return r
 end
 
 ---------------------------------------------------------------------------
@@ -84,27 +86,118 @@ local function ScanCrafts()
   return stored
 end
 
+-- WoW Forever only has the modern profession API (C_TradeSkillUI); the
+-- classic calls are used when a client has them.
+local CLASSIC = GetTradeSkillLine and GetNumTradeSkills and true
+
+local function Call(fn, ...)
+  if not fn then return end
+  local ok, a, b = pcall(fn, ...)
+  if ok then return a, b end
+end
+
+-- Item link for an item ID, or "item:ID" until the client has the item cached.
+local function LinkForID(id)
+  if not id then return nil end
+  local link = select(2, GetItemInfo(id))
+  if not link and C_Item and C_Item.RequestLoadItemDataByID then
+    pcall(C_Item.RequestLoadItemDataByID, id)
+  end
+  return link or ("item:" .. id)
+end
+ns.LinkForID = LinkForID
+
+-- Someone else's profession (a chat link, guild, NPC crafting) is not recorded.
+local function Foreign()
+  local T = C_TradeSkillUI
+  for _, fn in ipairs({ T and T.IsTradeSkillLinked, T and T.IsTradeSkillGuild, T and T.IsNPCCrafting, rawget(_G, "IsTradeSkillLinked") }) do
+    if fn and Call(fn) then return true end
+  end
+end
+
+local function ModernProfession()
+  local base = C_TradeSkillUI and Call(C_TradeSkillUI.GetBaseProfessionInfo)
+  if type(base) ~= "table" then return nil end
+  for _, name in ipairs({ base.professionName, base.parentProfessionName }) do
+    if name and name ~= "" then return name end
+  end
+end
+
+local function ScanModern()
+  local T = C_TradeSkillUI
+  if not (T and T.GetRecipeInfo and T.GetRecipeSchematic) then return 0 end
+  local prof = ModernProfession()
+  local ids = Call(T.GetAllRecipeIDs)
+  if type(ids) ~= "table" or #ids == 0 then ids = Call(T.GetFilteredRecipeIDs) end
+  local stored = 0
+  for _, id in ipairs(type(ids) == "table" and ids or {}) do
+    local info = Call(T.GetRecipeInfo, id)
+    local sch = info and info.learned and Call(T.GetRecipeSchematic, id, false)
+    if sch and sch.outputItemID then
+      local reagents, complete = {}, true
+      for _, slot in ipairs(sch.reagentSlotSchematics or {}) do
+        local r = slot.reagents and slot.reagents[1]
+        if slot.required ~= false then
+          if r and r.itemID then
+            reagents[#reagents + 1] = { link = LinkForID(r.itemID), count = slot.quantityRequired or 1 }
+          else
+            complete = false
+          end
+        end
+      end
+      if complete and Store(LinkForID(sch.outputItemID), sch.quantityMin, sch.quantityMax, reagents, prof) then
+        stored = stored + 1
+      end
+    end
+  end
+  return stored, prof
+end
+
+local announced = {}
 local pending
 local function Scan(which)
   if pending then return end
   pending = true
   C_Timer.After(0.5, function()
     pending = nil
-    local n = (which == "craft") and ScanCrafts() or ScanTradeSkills()
-    if n > 0 then
+    if Foreign() then return end
+    local scan = (which == "craft" and ScanCrafts) or (CLASSIC and ScanTradeSkills) or ScanModern
+    local ok, n, prof = pcall(scan)
+    if not ok then return end
+    if CLASSIC and which ~= "craft" then prof = GetTradeSkillLine() end
+    if (n or 0) > 0 then
+      if prof and not announced[prof] then
+        announced[prof] = true
+        print(string.format("|cffffd100PriceGraphForever|r: read %d %s recipes for crafting margins", n, prof))
+      end
       for _, fn in ipairs(recipeListeners) do pcall(fn) end
     end
   end)
 end
 
+-- Unknown event names raise an error on some clients, so each one is tried.
 local events = CreateFrame("Frame")
-events:RegisterEvent("TRADE_SKILL_SHOW")
-events:RegisterEvent("TRADE_SKILL_UPDATE")
-pcall(events.RegisterEvent, events, "CRAFT_SHOW")
-pcall(events.RegisterEvent, events, "CRAFT_UPDATE")
+for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE",
+  "TRADE_SKILL_DATA_SOURCE_CHANGED", "NEW_RECIPE_LEARNED", "CRAFT_SHOW", "CRAFT_UPDATE" }) do
+  pcall(events.RegisterEvent, events, e)
+end
 events:SetScript("OnEvent", function(_, event)
   Scan(event:find("^CRAFT") and "craft" or "trade")
 end)
+
+-- Upgrades "item:ID" placeholders to full links once the client knows the item.
+function ns.FixRecipeLinks(recipe)
+  local function Fix(link)
+    if link and not link:find("|H", 1, true) then
+      local id = tonumber(link:match("item:(%d+)"))
+      local full = id and select(2, GetItemInfo(id))
+      return full or link
+    end
+    return link
+  end
+  recipe.link = Fix(recipe.link)
+  for _, rg in ipairs(recipe.reagents or {}) do rg.link = Fix(rg.link) end
+end
 
 function ns.RecipeCount()
   local n = 0
@@ -301,6 +394,7 @@ end
 function ns.CraftList(sortBy)
   local list = {}
   for key, r in pairs(Recipes()) do
+    ns.FixRecipeLinks(r)
     local now = ns.CraftNow(r)
     local m = ns.GetMargin(r.link, 7)
     list[#list + 1] = {
