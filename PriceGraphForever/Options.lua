@@ -104,6 +104,21 @@ local function BuildPages(content)
   Stack(p, { w1 })
   pages.watchlist = p
 
+  -- Deals
+  p = CreateFrame("Frame", nil, content)
+  p:SetAllPoints()
+  local d1 = W.Card(p, "Compared with the 7-day average")
+  d1:Add(W.Segmented(d1, "Deal when below by", "dealPct", { { 10, "10%" }, { 20, "20%" }, { 30, "30%" }, { 40, "40%" } }), 50)
+  d1:Add(W.Segmented(d1, "Good to sell when above by", "highPct", { { 10, "10%" }, { 20, "20%" }, { 30, "30%" }, { 40, "40%" } }), 50)
+  local d2 = W.Card(p, "Show deals")
+  d2:Add(W.Toggle(d2, "Tag on the tooltip graph", "dealTag"), 26)
+  d2:Add(W.Toggle(d2, "Highlight auction house listings", "dealBrowse"), 26)
+  d2:Add(W.Toggle(d2, "Chat alert while browsing", "dealAlert"), 26)
+  d2:Add(W.Toggle(d2, "Play a sound with the alert", "dealSound"), 26)
+  d2:Add(W.Segmented(d2, "Alert for", "alertScope", { { "watched", "Watched items" }, { "all", "All items" } }), 50)
+  Stack(p, { d1, d2 })
+  pages.deals = p
+
   return pages
 end
 
@@ -149,6 +164,7 @@ local function Build()
     { "graph", "Graph" },
     { "footer", "Footer" },
     { "watchlist", "Watchlist" },
+    { "deals", "Deals" },
   }, function(key)
     for k, page in pairs(pages) do
       page:SetShown(k == key)

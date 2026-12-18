@@ -266,6 +266,20 @@ function ns.CreateBlock(parent)
     self.change:SetText((pct > 0 and "+" or "") .. pct .. "%")
     ns.SetColor(self.change, cc)
 
+    -- Deal / High tag in place of the change, against the 7-day average
+    if o.dealTag and ns.DealTag and not h.sample then
+      local avg = h.avg
+      if h.days ~= 7 and self.link then
+        local h7 = ns.GetHistory(self.link, 7, 2)
+        avg = h7 and h7.avg
+      end
+      local price = (self.link and ns.CurrentPrice(self.link)) or h.current
+      local tag = ns.DealTag(price, avg)
+      if tag then
+        self.change:SetText(tag)
+      end
+    end
+
     local y = 8
     self.current:SetShown(o.footerCurrent)
     self.listed:SetShown(o.footerCurrent)

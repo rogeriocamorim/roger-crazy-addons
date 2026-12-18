@@ -31,6 +31,16 @@ Press **Watch** in an item's price history window, or type `/pgf watch <item>`, 
 - Watched items say "Watched" on their tooltip graph (can be turned off)
 - The panel refreshes every 30 seconds and right after you close the auction house, and reopens at login if you left it open
 
+## Deal alerts
+Prices are compared with the item's 7-day average. Below it by your deal threshold (10–40%, default 20%) is a **deal**; above it by your sell threshold is **high**.
+
+- The tooltip graph shows "Deal -27%" (green) or "High +24%" (orange) in its corner
+- In the auction house's Browse tab, deal and high listings are tinted and tagged with their % on the icon (unit buyout price)
+- A chat alert, with an optional sound, fires once per item per auction house visit when a deal shows up while you browse: for watched items only, or for all items
+- Everything is set on the Deals page of `/pgf`
+
+Auctionator's own shopping tab is not changed.
+
 ## Commands
 - `/pgf` opens or closes the settings window
 - `/pgf watch` opens or closes the watchlist; `/pgf watch <item>` watches or unwatches an item

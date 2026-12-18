@@ -24,6 +24,14 @@ ns.defaults = {
 
   watchMark = true,      -- say "Watched" on the tooltip card of watched items
   watchSort = "change",  -- "change" (biggest drop first) or "name"
+
+  dealPct = 20,          -- % below the 7-day average that counts as a deal
+  highPct = 20,          -- % above the 7-day average that counts as a good time to sell
+  dealTag = true,        -- Deal / High tag on the tooltip graph
+  dealBrowse = true,     -- highlight deals in the auction house browse list
+  dealAlert = true,      -- chat alert for deals while browsing
+  dealSound = true,      -- play a sound with the alert
+  alertScope = "watched", -- "watched" or "all" items alert
 }
 
 local listeners = {}
