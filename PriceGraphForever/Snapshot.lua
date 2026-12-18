@@ -57,15 +57,40 @@ function ns.VendorBuyPrice(link)
   return v and v[key]
 end
 
+-- One merchant slot: price, stack size, numAvailable (-1 = unlimited), extended cost.
+-- Newer clients only have C_MerchantFrame.GetItemInfo, which returns a table.
+local function MerchantItem(i)
+  local M = rawget(_G, "C_MerchantFrame")
+  if M and M.GetItemInfo then
+    local ok, info = pcall(M.GetItemInfo, i)
+    if ok and type(info) == "table" then
+      return info.price, info.stackCount, info.numAvailable, info.hasExtendedCost or (info.currencyID ~= nil)
+    end
+    return nil
+  end
+  local old = rawget(_G, "GetMerchantItemInfo")
+  if old then
+    local ok, _, _, price, quantity, numAvailable, _, _, extendedCost = pcall(old, i)
+    if ok then return price, quantity, numAvailable, extendedCost end
+  end
+end
+
+local function NumMerchantItems()
+  local M = rawget(_G, "C_MerchantFrame")
+  local fn = (M and M.GetNumItems) or rawget(_G, "GetMerchantNumItems")
+  local ok, n = pcall(fn or function() return 0 end)
+  return ok and tonumber(n) or 0
+end
+
 local function RecordMerchant()
-  local n = GetMerchantNumItems and GetMerchantNumItems() or 0
+  local n = NumMerchantItems()
   if n == 0 then return end
   local db = ns.DB()
   db.vendorBuy = db.vendorBuy or {}
   for i = 1, n do
-    local _, _, price, quantity, numAvailable, _, extendedCost = GetMerchantItemInfo(i)
-    local link = GetMerchantItemLink(i)
-    if link and price and price > 0 and not extendedCost and numAvailable == -1 then
+    local price, quantity, numAvailable, extendedCost = MerchantItem(i)
+    local ok, link = pcall(GetMerchantItemLink, i)
+    if ok and link and price and price > 0 and not extendedCost and numAvailable == -1 then
       local key = ns.KeyFromLink(link)
       if key then
         db.vendorBuy[key] = price / math.max(1, quantity or 1)
@@ -80,7 +105,7 @@ events:RegisterEvent("AUCTION_HOUSE_CLOSED")
 events:RegisterEvent("MERCHANT_SHOW")
 events:SetScript("OnEvent", function(_, event)
   if event == "MERCHANT_SHOW" then
-    C_Timer.After(0.5, RecordMerchant)
+    C_Timer.After(0.5, function() pcall(RecordMerchant) end)
   elseif event == "AUCTION_HOUSE_CLOSED" then
     C_Timer.After(5, ns.TakeSnapshot)
   else
