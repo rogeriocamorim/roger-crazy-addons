@@ -69,7 +69,7 @@ function ns.RenderMargin(plot, m, compact)
   Release()
   plot.pgfGeom = nil
   if not m then return end
-  local Wd, Ht = plot:GetSize()
+  local Wd, Ht = ns.PlotSize(plot)
   if not Wd or Wd < 60 or not Ht or Ht < 24 then return end
 
   local o = ns.Options()
@@ -174,7 +174,7 @@ function ns.RenderWeekday(plot, prof)
   local Release, Tex, _, Label = Tools(plot, "pgfWeek")
   Release()
   if not prof then return end
-  local Wd, Ht = plot:GetSize()
+  local Wd, Ht = ns.PlotSize(plot)
   if not Wd or Wd < 100 or not Ht or Ht < 40 then return end
 
   local o = ns.Options()

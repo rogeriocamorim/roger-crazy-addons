@@ -46,7 +46,7 @@ function ns.Render(plot, data, o)
   ReleaseAll(pool.tex); ReleaseAll(pool.lines); ReleaseAll(pool.fonts)
   if not data then return end
 
-  local Wd, Ht = plot:GetSize()
+  local Wd, Ht = ns.PlotSize(plot)
   if not Wd or Wd < 80 or not Ht or Ht < 40 then return end
 
   local function Tex(layer, sub, path)
@@ -359,6 +359,14 @@ function ns.CreateBlock(parent)
     self.plot:ClearAllPoints()
     self.plot:SetPoint("TOPLEFT", 6, -30)
     self.plot:SetPoint("BOTTOMRIGHT", -8, y + 2)
+    -- Tooltip blocks have a known size; the plots are drawn at sizes worked
+    -- out here, never read back from the tooltip.
+    if self.fixedW then
+      self.plot.pgfW, self.plot.pgfH = self.fixedW - 14, self.fixedH - 30 - (y + 2)
+      self.mplot.pgfW, self.mplot.pgfH = self.fixedW - 16, ns.MARGIN_H - 18
+    else
+      self.plot.pgfW, self.plot.pgfH, self.mplot.pgfW, self.mplot.pgfH = nil, nil, nil, nil
+    end
     self:Draw()
   end
 
@@ -426,14 +434,14 @@ local function OnItem(tooltip, early)
     local _, size = sample:GetFont()
     fh = size
   end
-  fh = fh or 12
-  local lines = math.ceil((BLOCK_H + ns.BlockExtra(link)) / (fh + 2))
+  if not fh or ns.IsSecret(fh) then fh = 12 end
+  local height = BLOCK_H + ns.BlockExtra(link)
+  local lines = math.ceil((height + 6) / (fh + 2))
 
   tooltip:AddLine(" ")
   tooltip:AddLine("|T" .. WHITE .. ":1:" .. BLOCK_W .. "|t") -- sets a minimum width; hidden under the block
   local firstIdx = tooltip:NumLines()
   for _ = 2, lines do tooltip:AddLine(" ") end
-  local lastIdx = tooltip:NumLines()
 
   local b = tooltipBlocks[tooltip]
   if not b then
@@ -442,10 +450,9 @@ local function OnItem(tooltip, early)
   end
   b:SetFrameLevel(tooltip:GetFrameLevel() + 2)
   b:ClearAllPoints()
-  b:SetPoint("TOP", _G[name .. "TextLeft" .. firstIdx], "TOP", 0, 3)
-  b:SetPoint("BOTTOM", _G[name .. "TextLeft" .. lastIdx], "BOTTOM", 0, -3)
-  b:SetPoint("LEFT", tooltip, "LEFT", 6, 0)
-  b:SetPoint("RIGHT", tooltip, "RIGHT", -6, 0)
+  b.fixedW, b.fixedH = BLOCK_W + 8, height
+  b:SetSize(b.fixedW, b.fixedH)
+  b:SetPoint("TOPLEFT", _G[name .. "TextLeft" .. firstIdx], "TOPLEFT", -4, 3)
   b:Show()
   b:SetData(hist, link)
   tooltip:Show()

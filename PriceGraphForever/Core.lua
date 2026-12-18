@@ -16,6 +16,21 @@ function ns.Money(copper)
 end
 
 -- Axis label: the largest denomination only.
+-- A value the client hides from add-ons in secure code (newer clients).
+function ns.IsSecret(v)
+  local f = rawget(_G, "issecretvalue")
+  return f ~= nil and f(v) == true
+end
+
+-- Size to draw a plot at: the size set by the addon when known (tooltips,
+-- where the client hides frame sizes), else the frame's size; nil if hidden.
+function ns.PlotSize(f)
+  if f.pgfW then return f.pgfW, f.pgfH end
+  local w, h = f:GetSize()
+  if ns.IsSecret(w) or ns.IsSecret(h) then return nil end
+  return w, h
+end
+
 function ns.ShortMoney(copper)
   copper = math.floor(copper + 0.5)
   if copper < 0 then
