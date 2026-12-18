@@ -1,55 +1,13 @@
 local ADDON, ns = ...
 
-local WHITE = "Interface\\Buttons\\WHITE8X8"
-local CIRCLE = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local C, W = ns.C, ns.W
+local WHITE, CIRCLE = W.WHITE, W.CIRCLE
 
-local GOLD = { 1, 0.82, 0 }
-local CREAM = { 0.85, 0.78, 0.6 }
-local CYAN = { 0.25, 0.9, 0.95 }
-
-local PLOT_LINES = 8        -- blank tooltip lines reserved for the plot
-local Y_LABEL_W = 34        -- room for price labels on the left
-local X_LABEL_H = 14        -- room for weekday labels at the bottom
-local TOP_PAD = 4
+local BLOCK_W = 290   -- width the tooltip reserves for the block
+local BLOCK_H = 172   -- height the tooltip reserves for the block
 
 ---------------------------------------------------------------------------
--- Formatting
----------------------------------------------------------------------------
-local function Money(copper)
-  copper = math.floor((copper or 0) + 0.5)
-  local g = math.floor(copper / 10000)
-  local s = math.floor(copper / 100) % 100
-  local c = copper % 100
-  local out = {}
-  if g > 0 then out[#out + 1] = g .. "|cffffd700g|r" end
-  if s > 0 or (g > 0 and c > 0) then out[#out + 1] = s .. "|cffc7c7cfs|r" end
-  if c > 0 or #out == 0 then out[#out + 1] = c .. "|cffeda55fc|r" end
-  return table.concat(out, " ")
-end
-
--- Short axis label: the largest denomination only.
-local function ShortMoney(copper)
-  copper = math.floor(copper + 0.5)
-  if copper >= 10000 then
-    local g = copper / 10000
-    return (g >= 10 and string.format("%d", g) or string.format("%.1f", g):gsub("%.0$", "")) .. "|cffffd700g|r"
-  elseif copper >= 100 then
-    return math.floor(copper / 100) .. "|cffc7c7cfs|r"
-  end
-  return copper .. "|cffeda55fc|r"
-end
-
-local function NiceStep(range, ticks)
-  local raw = range / ticks
-  if raw <= 0 then return 1 end
-  local mag = 10 ^ math.floor(math.log10(raw))
-  local n = raw / mag
-  local step = (n <= 1 and 1) or (n <= 2 and 2) or (n <= 5 and 5) or 10
-  return math.max(1, step * mag)
-end
-
----------------------------------------------------------------------------
--- Graph widget (one per tooltip)
+-- Pools
 ---------------------------------------------------------------------------
 local function Acquire(pool, create)
   pool.used = (pool.used or 0) + 1
@@ -67,265 +25,398 @@ local function ReleaseAll(pool)
   pool.used = 0
 end
 
-local function CreateWidget(tooltip)
-  local w = {}
-
-  local box = CreateFrame("Frame", nil, tooltip, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  box:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
-                    insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-  box:SetBackdropBorderColor(GOLD[1] * 0.75, GOLD[2] * 0.75, GOLD[3] * 0.4, 0.9)
-  box:Hide()
-  w.box = box
-
-  local plot = CreateFrame("Frame", nil, tooltip)
-  plot:Hide()
-  w.plot = plot
-  w.tex, w.lines, w.fonts = {}, {}, {}
-
-  plot:SetScript("OnSizeChanged", function() if w.data then ns.Draw(w) end end)
-  return w
+local function NiceStep(range, ticks)
+  local raw = range / ticks
+  if raw <= 0 then return 1 end
+  local mag = 10 ^ math.floor(math.log10(raw))
+  local n = raw / mag
+  local step = (n <= 1 and 1) or (n <= 2 and 2) or (n <= 5 and 5) or 10
+  return math.max(1, step * mag)
 end
 
-local function Tex(w, layer, sub)
-  local t = Acquire(w.tex, function() return w.plot:CreateTexture(nil, "ARTWORK") end)
-  t:SetDrawLayer(layer or "ARTWORK", sub or 0)
-  t:SetTexture(WHITE)
-  t:ClearAllPoints()
-  return t
-end
+---------------------------------------------------------------------------
+-- Render a history into a plot frame (tooltip block, preview, later windows)
+---------------------------------------------------------------------------
+function ns.Render(plot, data, o)
+  local pool = plot.pgf
+  if not pool then
+    pool = { tex = {}, lines = {}, fonts = {} }
+    plot.pgf = pool
+  end
+  ReleaseAll(pool.tex); ReleaseAll(pool.lines); ReleaseAll(pool.fonts)
+  if not data then return end
 
-local function Line(w, x1, y1, x2, y2, thick, r, g, b, a, sub)
-  local l = Acquire(w.lines, function() return w.plot:CreateLine(nil, "ARTWORK") end)
-  l:SetDrawLayer("ARTWORK", sub or 0)
-  l:SetTexture(WHITE)
-  l:SetVertexColor(r, g, b, a or 1)
-  l:SetThickness(thick)
-  l:SetStartPoint("BOTTOMLEFT", w.plot, x1, y1)
-  l:SetEndPoint("BOTTOMLEFT", w.plot, x2, y2)
-  return l
-end
+  local Wd, Ht = plot:GetSize()
+  if not Wd or Wd < 80 or not Ht or Ht < 40 then return end
 
-local function Label(w, text, point, x, y, justify)
-  local f = Acquire(w.fonts, function()
-    local fs = w.plot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    return fs
-  end)
-  f:SetTextColor(CREAM[1], CREAM[2], CREAM[3])
-  f:ClearAllPoints()
-  f:SetPoint(point, w.plot, "BOTTOMLEFT", x, y)
-  f:SetJustifyH(justify or "CENTER")
-  f:SetText(text)
-  return f
-end
-
-function ns.Draw(w)
-  ReleaseAll(w.tex); ReleaseAll(w.lines); ReleaseAll(w.fonts)
-  local data = w.data
-  local W, H = w.plot:GetSize()
-  if not data or not W or W < 60 or H < 30 then return end
+  local function Tex(layer, sub, path)
+    local t = Acquire(pool.tex, function() return plot:CreateTexture(nil, "ARTWORK") end)
+    t:SetDrawLayer(layer, sub or 0)
+    t:SetTexture(path or WHITE)
+    t:ClearAllPoints()
+    return t
+  end
+  local function Line(x1, y1, x2, y2, thick, c, a, sub)
+    local l = Acquire(pool.lines, function() return plot:CreateLine(nil, "ARTWORK") end)
+    l:SetDrawLayer("ARTWORK", sub or 0)
+    l:SetTexture(WHITE)
+    l:SetVertexColor(c[1], c[2], c[3], a or 1)
+    l:SetThickness(thick)
+    l:SetStartPoint("BOTTOMLEFT", plot, x1, y1)
+    l:SetEndPoint("BOTTOMLEFT", plot, x2, y2)
+  end
+  local function Label(text, point, x, y)
+    local f = Acquire(pool.fonts, function() return ns.Text(plot, "regular", 10, C.textMuted) end)
+    f:ClearAllPoints()
+    f:SetPoint(point, plot, "BOTTOMLEFT", x, y)
+    f:SetText(text)
+  end
 
   local pts = data.points
-  local left, bottom = Y_LABEL_W, X_LABEL_H
-  local pw, ph = W - left - 4, H - bottom - TOP_PAD
+  local days = data.today - data.first + 1
+  local left, bottom, top = 36, 14, 4
+  local pw, ph = Wd - left - 6, Ht - bottom - top
+  local lineC = (o.lineColor == "gold") and C.accent or C.cyan
 
-  -- Y range with nice ticks
+  -- Y range
   local lo, hi = math.huge, 0
   for _, p in ipairs(pts) do
-    lo = math.min(lo, p.low); hi = math.max(hi, p.low)
+    lo = math.min(lo, p.low)
+    hi = math.max(hi, o.drawBand and p.high or p.low)
   end
-  lo = math.min(lo, data.avg); hi = math.max(hi, data.avg)
+  if o.drawAvg then
+    lo = math.min(lo, data.avg)
+    hi = math.max(hi, data.avg)
+  end
   if hi == lo then lo, hi = lo * 0.9, hi * 1.1 + 1 end
   local step = NiceStep(hi - lo, 4)
   local yMin = math.floor(lo / step) * step
   local yMax = math.ceil(hi / step) * step
   if yMax == yMin then yMax = yMin + step end
 
-  local function X(day) return left + (day - data.first) / (ns.DAYS - 1) * pw end
+  local function X(day) return left + (day - data.first) / math.max(1, days - 1) * pw end
   local function Y(v) return bottom + (v - yMin) / (yMax - yMin) * ph end
 
   -- Horizontal grid + price labels
   local v = yMin
   while v <= yMax + 0.5 do
     local y = Y(v)
-    local g = Tex(w, "BACKGROUND", 1)
-    g:SetVertexColor(1, 1, 1, 0.08)
-    g:SetPoint("BOTTOMLEFT", w.plot, "BOTTOMLEFT", left, y)
-    g:SetSize(pw, 1)
-    Label(w, ShortMoney(v), "RIGHT", left - 4, y, "RIGHT")
+    if o.drawGrid then
+      local g = Tex("BACKGROUND", 1)
+      ns.SetColor(g, C.rowLine)
+      g:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", left, y)
+      g:SetSize(pw, 1)
+    end
+    Label(ns.ShortMoney(v), "RIGHT", left - 5, y)
     v = v + step
   end
 
-  -- Vertical grid + weekday labels
+  -- Vertical grid + day labels (weekday names up to 7 days, dates beyond)
+  local every = (days <= 7 and 1) or (days <= 14 and 2) or 5
   local now = time()
   for d = data.first, data.today do
-    local x = X(d)
-    local g = Tex(w, "BACKGROUND", 1)
-    g:SetVertexColor(1, 1, 1, 0.08)
-    g:SetPoint("BOTTOMLEFT", w.plot, "BOTTOMLEFT", x, bottom)
-    g:SetSize(1, ph)
-    Label(w, date("%a", now - (data.today - d) * 86400), "BOTTOM", x, 0)
-  end
-
-  -- Filled area under the price line (thin vertical strips)
-  local STRIP = 2
-  for i = 1, #pts - 1 do
-    local a, b = pts[i], pts[i + 1]
-    local x1, x2 = X(a.day), X(b.day)
-    local y1, y2 = Y(a.low), Y(b.low)
-    local x = x1
-    while x < x2 do
-      local t = (x + STRIP / 2 - x1) / (x2 - x1)
-      local yy = y1 + (y2 - y1) * math.min(1, t)
-      local s = Tex(w, "ARTWORK", 0)
-      s:SetVertexColor(CYAN[1], CYAN[2], CYAN[3], 0.18)
-      s:SetPoint("BOTTOMLEFT", w.plot, "BOTTOMLEFT", x, bottom)
-      s:SetSize(math.min(STRIP, x2 - x), math.max(1, yy - bottom))
-      x = x + STRIP
+    if (data.today - d) % every == 0 then
+      local x = X(d)
+      if o.drawGrid then
+        local g = Tex("BACKGROUND", 1)
+        ns.SetColor(g, C.rowLine)
+        g:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, bottom)
+        g:SetSize(1, ph)
+      end
+      local ts = now - (data.today - d) * 86400
+      Label(date(days <= 7 and "%a" or "%d/%m", ts), "BOTTOM", x, 0)
     end
   end
 
-  -- Dashed 7-day average line
-  local ay = Y(data.avg)
-  local x = left
-  while x < left + pw do
-    local dash = Tex(w, "ARTWORK", 2)
-    dash:SetVertexColor(CREAM[1], CREAM[2], CREAM[3], 0.7)
-    dash:SetPoint("BOTTOMLEFT", w.plot, "BOTTOMLEFT", x, ay)
-    dash:SetSize(math.min(4, left + pw - x), 1)
-    x = x + 7
+  -- Listed quantity bars (bottom quarter)
+  if o.drawQty then
+    local maxQ = 0
+    for _, p in ipairs(pts) do maxQ = math.max(maxQ, p.qty or 0) end
+    if maxQ > 0 then
+      for _, p in ipairs(pts) do
+        if p.qty and p.qty > 0 then
+          local b = Tex("BACKGROUND", 2)
+          ns.SetColor(b, C.textMuted, 0.35)
+          b:SetPoint("BOTTOM", plot, "BOTTOMLEFT", X(p.day), bottom)
+          b:SetSize(5, math.max(1, p.qty / maxQ * ph * 0.25))
+        end
+      end
+    end
+  end
+
+  -- Low-high band
+  if o.drawBand then
+    for _, p in ipairs(pts) do
+      local b = Tex("ARTWORK", 1)
+      ns.SetColor(b, lineC, 0.22)
+      b:SetPoint("BOTTOM", plot, "BOTTOMLEFT", X(p.day), Y(p.low))
+      b:SetSize(6, math.max(1, Y(p.high) - Y(p.low)))
+    end
+  end
+
+  -- Area under the line (thin vertical strips)
+  if o.drawFill then
+    local STRIP = 2
+    for i = 1, #pts - 1 do
+      local a, b = pts[i], pts[i + 1]
+      local x1, x2 = X(a.day), X(b.day)
+      local y1, y2 = Y(a.low), Y(b.low)
+      local x = x1
+      while x < x2 do
+        local t = math.min(1, (x + STRIP / 2 - x1) / (x2 - x1))
+        local yy = y1 + (y2 - y1) * t
+        local s = Tex("ARTWORK", 0)
+        ns.SetColor(s, lineC, 0.15)
+        s:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, bottom)
+        s:SetSize(math.min(STRIP, x2 - x), math.max(1, yy - bottom))
+        x = x + STRIP
+      end
+    end
+  end
+
+  -- Dashed average line
+  if o.drawAvg then
+    local ay = Y(data.avg)
+    local x = left
+    while x < left + pw do
+      local dash = Tex("ARTWORK", 2)
+      ns.SetColor(dash, C.textDim, 0.7)
+      dash:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, ay)
+      dash:SetSize(math.min(4, left + pw - x), 1)
+      x = x + 7
+    end
   end
 
   -- Price line
-  for i = 1, #pts - 1 do
-    local a, b = pts[i], pts[i + 1]
-    Line(w, X(a.day), Y(a.low), X(b.day), Y(b.low), 2, CYAN[1], CYAN[2], CYAN[3], 1, 3)
+  if o.drawLine then
+    for i = 1, #pts - 1 do
+      local a, b = pts[i], pts[i + 1]
+      Line(X(a.day), Y(a.low), X(b.day), Y(b.low), 2, lineC, 1, 3)
+    end
   end
 
   -- Dots
-  for _, p in ipairs(pts) do
-    local px, py = X(p.day), Y(p.low)
-    local ring = Tex(w, "OVERLAY", 4)
-    ring:SetTexture(CIRCLE)
-    ring:SetVertexColor(0, 0, 0, 0.85)
-    ring:SetSize(9, 9)
-    ring:SetPoint("CENTER", w.plot, "BOTTOMLEFT", px, py)
-    local dot = Tex(w, "OVERLAY", 5)
-    dot:SetTexture(CIRCLE)
-    dot:SetVertexColor(1, 0.97, 0.85, 1)
-    dot:SetSize(6, 6)
-    dot:SetPoint("CENTER", w.plot, "BOTTOMLEFT", px, py)
+  if o.drawDots then
+    local size = days > 14 and 5 or 7
+    for _, p in ipairs(pts) do
+      local px, py = X(p.day), Y(p.low)
+      local ring = Tex("OVERLAY", 4, CIRCLE)
+      ring:SetVertexColor(0, 0, 0, 0.85)
+      ring:SetSize(size + 3, size + 3)
+      ring:SetPoint("CENTER", plot, "BOTTOMLEFT", px, py)
+      local dot = Tex("OVERLAY", 5, CIRCLE)
+      ns.SetColor(dot, C.text)
+      dot:SetSize(size, size)
+      dot:SetPoint("CENTER", plot, "BOTTOMLEFT", px, py)
+    end
   end
 end
+
+---------------------------------------------------------------------------
+-- The block: a Halo card with title, plot and footer
+---------------------------------------------------------------------------
+local TREND = {
+  rising = { "Rising", C.success },
+  falling = { "Falling", C.warning },
+  stable = { "Stable", C.textDim },
+}
+
+ns.blocks = {}
+
+function ns.CreateBlock(parent)
+  local b = CreateFrame("Frame", nil, parent)
+  W.Fill(b, C.panel)
+  W.Border(b, C.border)
+
+  b.title = ns.Text(b, "semibold", 13, C.accent)
+  b.title:SetPoint("TOPLEFT", 10, -9)
+  b.change = ns.Text(b, "semibold", 12, C.text)
+  b.change:SetPoint("TOPRIGHT", -10, -10)
+  b.stats = ns.Text(b, "regular", 11, C.textDim)
+  b.current = ns.Text(b, "regular", 11, C.textDim)
+  b.listed = ns.Text(b, "regular", 11, C.textDim)
+  b.listed:SetJustifyH("RIGHT")
+
+  b.plot = CreateFrame("Frame", nil, b)
+  b.plot:SetScript("OnSizeChanged", function() b:Draw() end)
+
+  function b:SetData(hist)
+    self.data = hist
+    self:Layout()
+  end
+
+  function b:Layout()
+    local h = self.data
+    if not h then return end
+    local o = ns.Options()
+    self.title:SetText("Auction Price History (" .. (h.days or o.days) .. " Days)")
+
+    local pct = math.floor(h.change * 100 + 0.5)
+    local cc = (pct > 0 and C.success) or (pct < 0 and C.warning) or C.textDim
+    self.change:SetText((pct > 0 and "+" or "") .. pct .. "%")
+    ns.SetColor(self.change, cc)
+
+    local y = 8
+    self.current:SetShown(o.footerCurrent)
+    self.listed:SetShown(o.footerCurrent)
+    if o.footerCurrent then
+      local t = TREND[h.trend] or TREND.stable
+      self.current:ClearAllPoints()
+      self.current:SetPoint("BOTTOMLEFT", 10, y)
+      self.current:SetText("Current: " .. ns.Money(h.current) .. "  " .. ns.Hex(t[2]) .. t[1] .. "|r")
+      self.listed:ClearAllPoints()
+      self.listed:SetPoint("BOTTOMRIGHT", -10, y)
+      self.listed:SetText(h.listed and ("Listed: " .. (BreakUpLargeNumbers and BreakUpLargeNumbers(h.listed) or h.listed)) or "")
+      y = y + 16
+    end
+    self.stats:SetShown(o.footerStats)
+    if o.footerStats then
+      self.stats:ClearAllPoints()
+      self.stats:SetPoint("BOTTOMLEFT", 10, y)
+      self.stats:SetText(string.format("Avg %s   Min %s   Max %s", ns.Money(h.avg), ns.Money(h.min), ns.Money(h.max)))
+      y = y + 16
+    end
+
+    self.plot:ClearAllPoints()
+    self.plot:SetPoint("TOPLEFT", 6, -30)
+    self.plot:SetPoint("BOTTOMRIGHT", -8, y + 2)
+    self:Draw()
+  end
+
+  function b:Draw()
+    if self.data then
+      ns.Render(self.plot, self.data, ns.Options())
+    end
+  end
+
+  ns.blocks[#ns.blocks + 1] = b
+  return b
+end
+
+-- Redraw every visible block when a setting changes.
+ns.OnSettingChanged(function()
+  for _, b in ipairs(ns.blocks) do
+    if b:IsShown() and b.data and not b.isPreview then
+      b:Layout()
+    end
+  end
+end)
 
 ---------------------------------------------------------------------------
 -- Tooltip integration
 ---------------------------------------------------------------------------
-local widgets = {}
+local tooltipBlocks = {}
 
 local function Hide(tooltip)
   tooltip.pgfAdded = nil
-  local w = widgets[tooltip]
-  if w then
-    w.data = nil
-    w.box:Hide()
-    w.plot:Hide()
+  local b = tooltipBlocks[tooltip]
+  if b then
+    b.data = nil
+    b:Hide()
   end
 end
 
-local function TextLeft(tooltip, i)
-  return _G[tooltip:GetName() .. "TextLeft" .. i]
+local function ModifierOK()
+  local show = ns.Get("show")
+  if show == "shift" then return IsShiftKeyDown() end
+  if show == "alt" then return IsAltKeyDown() end
+  return true
 end
 
-local function Summarize(hist)
-  local sum, mn, mx = 0, math.huge, 0
-  for _, p in ipairs(hist.points) do
-    sum = sum + p.low
-    mn = math.min(mn, p.low)
-    mx = math.max(mx, p.low)
-  end
-  hist.avg = sum / #hist.points
-  hist.min, hist.max = mn, mx
-  local last = hist.points[#hist.points]
-  hist.current = last.low
-  hist.listed = last.qty
-  local diff = (hist.current - hist.avg) / hist.avg
-  hist.trend = (diff > 0.05 and "|cff20ff20Rising|r") or (diff < -0.05 and "|cffff4040Falling|r") or "Stable"
-  return hist
-end
+local function OnItem(tooltip, early)
+  if tooltip.pgfAdded or not tooltip.GetItem or not tooltip:GetName() then return end
+  if (ns.Get("position") == "afterPrice") ~= early then return end
+  if not ns.Get("enabled") or not ModifierOK() then return end
 
-local function OnItem(tooltip)
-  if tooltip.pgfAdded or not ns.IsEnabled() or not tooltip.GetItem or not tooltip:GetName() then return end
   local _, link = tooltip:GetItem()
   if not link then return end
   local hist = ns.GetHistory(link)
   if not hist then return end
   tooltip.pgfAdded = true
-  Summarize(hist)
 
-  local cr, cg, cb = CREAM[1], CREAM[2], CREAM[3]
-  tooltip:AddLine(" ")
-  tooltip:AddLine("Auction Price History (" .. ns.DAYS .. " Days)", GOLD[1], GOLD[2], GOLD[3])
-  local titleIdx = tooltip:NumLines()
-  for _ = 1, PLOT_LINES do tooltip:AddLine(" ") end
-  local plotLast = tooltip:NumLines()
-  tooltip:AddLine(string.format("%d-Day Avg: %s  |  Min: %s  |  Max: %s",
-    ns.DAYS, Money(hist.avg), Money(hist.min), Money(hist.max)), cr, cg, cb)
-  tooltip:AddDoubleLine("Current: " .. Money(hist.current) .. " (" .. hist.trend .. ")",
-    hist.listed and ("Listed: " .. (BreakUpLargeNumbers and BreakUpLargeNumbers(hist.listed) or hist.listed)) or " ", cr, cg, cb, cr, cg, cb)
-  local footerIdx = tooltip:NumLines()
+  ns.lastLink = link
+  if ns.OnLastItem then ns.OnLastItem() end
 
-  local w = widgets[tooltip]
-  if not w then
-    w = CreateWidget(tooltip)
-    widgets[tooltip] = w
+  local name = tooltip:GetName()
+  local sample = _G[name .. "TextLeft2"] or _G[name .. "TextLeft1"]
+  local fh
+  if sample then
+    local _, size = sample:GetFont()
+    fh = size
   end
-  w.data = hist
+  fh = fh or 12
+  local lines = math.ceil(BLOCK_H / (fh + 2))
 
-  local title, firstBlank = TextLeft(tooltip, titleIdx), TextLeft(tooltip, titleIdx + 1)
-  local lastBlank, footer = TextLeft(tooltip, plotLast), TextLeft(tooltip, footerIdx)
+  tooltip:AddLine(" ")
+  tooltip:AddLine("|T" .. WHITE .. ":1:" .. BLOCK_W .. "|t") -- sets a minimum width; hidden under the block
+  local firstIdx = tooltip:NumLines()
+  for _ = 2, lines do tooltip:AddLine(" ") end
+  local lastIdx = tooltip:NumLines()
 
-  w.box:ClearAllPoints()
-  w.box:SetPoint("TOPLEFT", title, "TOPLEFT", -6, 7)
-  w.box:SetPoint("BOTTOM", footer, "BOTTOM", 0, -6)
-  w.box:SetPoint("RIGHT", tooltip, "RIGHT", -4, 0)
-  w.box:SetFrameLevel(tooltip:GetFrameLevel() + 1)
-  w.box:Show()
-
-  w.plot:ClearAllPoints()
-  w.plot:SetPoint("TOPLEFT", firstBlank, "TOPLEFT", 0, 0)
-  w.plot:SetPoint("BOTTOM", lastBlank, "BOTTOM", 0, 0)
-  w.plot:SetPoint("RIGHT", tooltip, "RIGHT", -12, 0)
-  w.plot:SetFrameLevel(tooltip:GetFrameLevel() + 2)
-  w.plot:Show()
-
+  local b = tooltipBlocks[tooltip]
+  if not b then
+    b = ns.CreateBlock(tooltip)
+    tooltipBlocks[tooltip] = b
+  end
+  b:SetFrameLevel(tooltip:GetFrameLevel() + 2)
+  b:ClearAllPoints()
+  b:SetPoint("TOP", _G[name .. "TextLeft" .. firstIdx], "TOP", 0, 3)
+  b:SetPoint("BOTTOM", _G[name .. "TextLeft" .. lastIdx], "BOTTOM", 0, -3)
+  b:SetPoint("LEFT", tooltip, "LEFT", 6, 0)
+  b:SetPoint("RIGHT", tooltip, "RIGHT", -6, 0)
+  b:Show()
+  b:SetData(hist)
   tooltip:Show()
-  ns.Draw(w)
-end
-
-local hookedClear = {}
-local function Watch(tooltip)
-  if not tooltip or hookedClear[tooltip] then return end
-  hookedClear[tooltip] = true
-  tooltip:HookScript("OnTooltipCleared", Hide)
-  tooltip:HookScript("OnHide", Hide)
 end
 
 local function Allowed(tooltip)
   return tooltip == GameTooltip or tooltip == ItemRefTooltip
 end
 
-local f = CreateFrame("Frame")
-f:RegisterEvent("PLAYER_LOGIN")
-f:SetScript("OnEvent", function()
-  Watch(GameTooltip)
-  Watch(ItemRefTooltip)
+local function Hook(early)
   local TDP = rawget(_G, "TooltipDataProcessor")
   if TDP and TDP.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TDP.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
-      if Allowed(tooltip) then OnItem(tooltip) end
+      if Allowed(tooltip) then OnItem(tooltip, early) end
     end)
   else
-    GameTooltip:HookScript("OnTooltipSetItem", OnItem)
-    ItemRefTooltip:HookScript("OnTooltipSetItem", OnItem)
+    GameTooltip:HookScript("OnTooltipSetItem", function(tt) OnItem(tt, early) end)
+    ItemRefTooltip:HookScript("OnTooltipSetItem", function(tt) OnItem(tt, early) end)
+  end
+end
+
+for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do
+  tt:HookScript("OnTooltipCleared", Hide)
+  tt:HookScript("OnHide", Hide)
+end
+
+-- "Near the top" registers now, before most add-ons add their tooltip lines;
+-- "Bottom" registers once the world is up, after them.
+Hook(true)
+
+local function RefreshTooltip(tt)
+  if not tt:IsShown() then return end
+  local _, link = tt:GetItem()
+  if not link then return end
+  if tt.RefreshData then
+    tt:RefreshData()
+    return
+  end
+  local owner = tt:GetOwner()
+  local onEnter = owner and owner.GetScript and owner:GetScript("OnEnter")
+  if onEnter and owner:IsMouseOver() then
+    onEnter(owner)
+  end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("MODIFIER_STATE_CHANGED")
+events:SetScript("OnEvent", function(self, event)
+  if event == "PLAYER_ENTERING_WORLD" then
+    self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    Hook(false)
+  elseif event == "MODIFIER_STATE_CHANGED" and ns.Get("show") ~= "always" then
+    RefreshTooltip(GameTooltip)
   end
 end)
