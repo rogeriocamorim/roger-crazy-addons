@@ -176,14 +176,12 @@ local function Scan(which)
 end
 
 -- Unknown event names raise an error on some clients, so each one is tried.
-local events = CreateFrame("Frame")
 for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE",
   "TRADE_SKILL_DATA_SOURCE_CHANGED", "NEW_RECIPE_LEARNED", "CRAFT_SHOW", "CRAFT_UPDATE" }) do
-  pcall(events.RegisterEvent, events, e)
+  ns.On(e, function(event)
+    Scan(event:find("^CRAFT") and "craft" or "trade")
+  end)
 end
-events:SetScript("OnEvent", function(_, event)
-  Scan(event:find("^CRAFT") and "craft" or "trade")
-end)
 
 -- Upgrades "item:ID" placeholders to full links once the client knows the item.
 function ns.FixRecipeLinks(recipe)
@@ -197,6 +195,21 @@ function ns.FixRecipeLinks(recipe)
   end
   recipe.link = Fix(recipe.link)
   for _, rg in ipairs(recipe.reagents or {}) do rg.link = Fix(rg.link) end
+end
+
+-- Names of a recipe's reagents (uncached items are left out).
+function ns.ReagentNames(recipe)
+  local names = {}
+  for _, rg in ipairs(recipe and recipe.reagents or {}) do
+    names[#names + 1] = ns.ItemName(rg.link)
+  end
+  return names
+end
+
+-- Searches the auction house for the reagents of the recipe that makes link.
+function ns.SearchReagents(link)
+  local recipe = ns.RecipeFor(link)
+  if recipe then ns.SearchAH(ns.ReagentNames(recipe)) end
 end
 
 function ns.RecipeCount()

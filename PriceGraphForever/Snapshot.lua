@@ -21,9 +21,39 @@ local function Tracked()
   return links
 end
 
-function ns.TakeSnapshot()
+-- Prices differ between the Alliance and Horde auction houses, so the copy
+-- is kept per faction: db.snap[faction][key][day] = { low, high, qty }.
+local function FactionSnap(create)
   local db = ns.DB()
+  if db.snapVersion ~= 2 then return nil end
   db.snap = db.snap or {}
+  local f = ns.Faction()
+  if create and not db.snap[f] then db.snap[f] = {} end
+  return db.snap[f]
+end
+
+-- This faction's saved days for an item key (or nil).
+function ns.SnapFor(key)
+  local snap = FactionSnap(false)
+  return snap and snap[key]
+end
+
+-- Version 1 kept one flat table; it moves under the faction of the first
+-- character to log in after the update.
+local function Migrate()
+  local db = ns.DB()
+  if db.snapVersion == 2 then return end
+  local old = db.snap
+  db.snap = {}
+  db.snapVersion = 2
+  if type(old) == "table" and next(old) then
+    db.snap[ns.Faction()] = old
+  end
+end
+
+function ns.TakeSnapshot()
+  local snap = FactionSnap(true)
+  if not snap then return end
   local today = ns.Today()
   local cutoff = today and (today - KEEP_DAYS)
   local seen = {}
@@ -31,7 +61,7 @@ function ns.TakeSnapshot()
     local key = ns.KeyFromLink(link)
     if key and not seen[key] then
       seen[key] = true
-      local s = db.snap[key] or {}
+      local s = snap[key] or {}
       for _, e in ipairs(ns.AuctionatorEntries(key)) do
         local low = e.minSeen or e.maxSeen
         if type(e.rawDay) == "number" and low then
@@ -43,8 +73,32 @@ function ns.TakeSnapshot()
           if tonumber(day) < cutoff then s[day] = nil end
         end
       end
-      if next(s) then db.snap[key] = s end
+      if next(s) then snap[key] = s end
     end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Auctionator scans: refresh everything right after its database changes
+---------------------------------------------------------------------------
+local pendingUpdate = false
+local function OnAuctionatorUpdate()
+  if pendingUpdate then return end
+  pendingUpdate = true
+  ns.After(3, "after a scan", function()
+    pendingUpdate = false
+    ns.ClearHistoryCache()
+    ns.TakeSnapshot()
+    if ns.RefreshWatchlist then ns.RefreshWatchlist() end
+    if ns.RefreshHistory then ns.RefreshHistory() end
+  end)
+end
+
+local dbUpdateHooked = false
+local function HookAuctionator()
+  local api = rawget(_G, "Auctionator") and Auctionator.API and Auctionator.API.v1
+  if api and api.RegisterForDBUpdate then
+    dbUpdateHooked = pcall(api.RegisterForDBUpdate, "PriceGraphForever", OnAuctionatorUpdate)
   end
 end
 
@@ -99,16 +153,17 @@ local function RecordMerchant()
   end
 end
 
-local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_LOGIN")
-events:RegisterEvent("AUCTION_HOUSE_CLOSED")
-events:RegisterEvent("MERCHANT_SHOW")
-events:SetScript("OnEvent", function(_, event)
-  if event == "MERCHANT_SHOW" then
-    C_Timer.After(0.5, function() pcall(RecordMerchant) end)
-  elseif event == "AUCTION_HOUSE_CLOSED" then
-    C_Timer.After(5, ns.TakeSnapshot)
-  else
-    C_Timer.After(10, ns.TakeSnapshot)
+ns.On("PLAYER_LOGIN", function()
+  Migrate()
+  HookAuctionator()
+  ns.After(10, "snapshot", ns.TakeSnapshot)
+end)
+ns.On("MERCHANT_SHOW", function()
+  ns.After(0.5, "merchant prices", RecordMerchant)
+end)
+-- Fallback when Auctionator cannot tell us about its scans
+ns.On("AUCTION_HOUSE_CLOSED", function()
+  if not dbUpdateHooked then
+    ns.After(5, "snapshot", ns.TakeSnapshot)
   end
 end)

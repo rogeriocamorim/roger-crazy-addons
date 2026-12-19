@@ -168,6 +168,7 @@ local function CreateRow(parent, i)
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
       GameTooltip:SetHyperlink(self.entry.link)
       GameTooltip:AddLine("Click: price history   Right-click: stop watching", 0.56, 0.53, 0.47)
+      GameTooltip:AddLine("Shift+click: search the auction house", 0.56, 0.53, 0.47)
       GameTooltip:Show()
     end
   end)
@@ -180,6 +181,8 @@ local function CreateRow(parent, i)
     if button == "RightButton" then
       ns.SetWatched(self.entry.link, false)
       GameTooltip:Hide()
+    elseif IsShiftKeyDown() then
+      ns.SearchAH({ ns.ItemName(self.entry.link) })
     else
       ns.ShowHistory(self.entry.link)
     end
@@ -264,7 +267,7 @@ local function Build()
 
   -- Refresh now and then while open, and after the auction house closes
   -- (Auctionator saves a scan's prices a moment after it finishes).
-  C_Timer.NewTicker(30, Refresh)
+  C_Timer.NewTicker(30, function() ns.SafeCall("watchlist", Refresh) end)
 end
 
 function ns.ToggleWatchlist()
@@ -277,15 +280,11 @@ ns.OnSettingChanged(function(key)
   if key == nil or key == "watchSort" then Refresh() end
 end)
 
-local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_LOGIN")
-events:RegisterEvent("AUCTION_HOUSE_CLOSED")
-events:SetScript("OnEvent", function(_, event)
-  if event == "PLAYER_LOGIN" then
-    if ns.DB().watchShown then
-      ns.ToggleWatchlist()
-    end
-  elseif event == "AUCTION_HOUSE_CLOSED" then
-    C_Timer.After(3, Refresh)
+ns.On("PLAYER_LOGIN", function()
+  if ns.DB().watchShown then
+    ns.ToggleWatchlist()
   end
+end)
+ns.On("AUCTION_HOUSE_CLOSED", function()
+  ns.After(3, "watchlist", Refresh)
 end)

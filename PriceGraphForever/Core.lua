@@ -22,6 +22,94 @@ function ns.IsSecret(v)
   return f ~= nil and f(v) == true
 end
 
+---------------------------------------------------------------------------
+-- Safety: errors and events
+---------------------------------------------------------------------------
+local reported = {}
+
+-- Runs fn; an error is printed once per session (by message) instead of
+-- being raised, so a fault never breaks Blizzard's own (secure) code.
+function ns.SafeCall(where, fn, ...)
+  local n, args = select("#", ...), { ... }
+  local ok, err = xpcall(function() return fn(unpack(args, 1, n)) end, tostring)
+  if not ok then
+    local msg = tostring(err):match("^[^\n]*") or "?"
+    if not reported[msg] then
+      reported[msg] = true
+      print("|cffffd100PriceGraphForever|r |cffff4040error|r in " .. tostring(where) .. ": " .. msg)
+    end
+  end
+  return ok
+end
+
+-- Events through one frame. Unknown event names raise an error on some
+-- clients, so each one is registered through pcall.
+local eventFrame = CreateFrame("Frame")
+local handlers = {}
+function ns.On(event, fn)
+  if not handlers[event] then
+    handlers[event] = {}
+    pcall(eventFrame.RegisterEvent, eventFrame, event)
+  end
+  table.insert(handlers[event], fn)
+end
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+  for _, fn in ipairs(handlers[event]) do
+    ns.SafeCall(event, fn, event, ...)
+  end
+end)
+
+-- C_Timer.After, with the callback run through SafeCall.
+function ns.After(seconds, where, fn)
+  C_Timer.After(seconds, function() ns.SafeCall(where, fn) end)
+end
+
+-- "Alliance", "Horde" or "Neutral" (also when the client hides it).
+function ns.Faction()
+  local f = UnitFactionGroup and UnitFactionGroup("player")
+  if ns.IsSecret(f) then return "Neutral" end
+  return (f == "Alliance" or f == "Horde") and f or "Neutral"
+end
+
+---------------------------------------------------------------------------
+-- Auction house search through Auctionator's public API
+---------------------------------------------------------------------------
+function ns.AuctionHouseOpen()
+  local f = rawget(_G, "AuctionHouseFrame") or rawget(_G, "AuctionFrame")
+  return f ~= nil and f:IsShown()
+end
+
+-- names: item names to search for exactly.
+function ns.SearchAH(names)
+  local api = rawget(_G, "Auctionator") and Auctionator.API and Auctionator.API.v1
+  if not (api and api.MultiSearchExact) then
+    print("|cffffd100PriceGraphForever|r: searching needs Auctionator")
+    return
+  end
+  if not ns.AuctionHouseOpen() then
+    print("|cffffd100PriceGraphForever|r: open the auction house first")
+    return
+  end
+  local list = {}
+  for _, n in ipairs(names or {}) do
+    if n and n ~= "" then list[#list + 1] = n end
+  end
+  if #list == 0 then return end
+  local ok, err = pcall(api.MultiSearchExact, "PriceGraphForever", list)
+  if not ok then
+    print("|cffffd100PriceGraphForever|r: search failed: " .. tostring(err))
+  end
+end
+
+-- Item name from a link or "item:ID" (nil while the client has not cached it).
+function ns.ItemName(link)
+  if not link then return nil end
+  local name = link:match("%[(.-)%]")
+  if name then return name end
+  local id = tonumber(link:match("item:(%d+)"))
+  return id and GetItemInfo(id) or nil
+end
+
 -- Size to draw a plot at: the size set by the addon when known (tooltips,
 -- where the client hides frame sizes), else the frame's size; nil if hidden.
 function ns.PlotSize(f)
@@ -92,7 +180,7 @@ function ns.GetDays(link)
       map[e.rawDay] = { low = low, high = math.max(e.maxSeen or low, low), qty = e.available }
     end
   end
-  local snap = ns.DB().snap and ns.DB().snap[key]
+  local snap = ns.SnapFor and ns.SnapFor(key)
   if snap then
     for day, v in pairs(snap) do
       day = tonumber(day)
@@ -126,9 +214,34 @@ end
 -- { today, first, points = { {day, low, high, qty}, ... }, avg, ... } for the
 -- given number of days (or "all"), or nil when fewer than minDays days have data.
 -- allowOne: also return a single day (the tooltip shows it with a hint).
+local histCache, histCacheTime = {}, 0
+function ns.ClearHistoryCache()
+  wipe(histCache)
+end
+ns.OnSettingChanged(function() wipe(histCache) end)
+
+local BuildHistory
+-- Cached for 2 seconds: tooltips run their post-call on every refresh.
 function ns.GetHistory(link, days, minDays, allowOne)
   days = days or ns.Get("days")
   minDays = minDays or ns.Get("minDays")
+  local key = link and ns.KeyFromLink(link)
+  if not key then return nil end
+  local now = GetTime()
+  if now - histCacheTime > 2 then
+    wipe(histCache)
+    histCacheTime = now
+  end
+  local ck = key .. "|" .. tostring(days) .. "|" .. minDays .. "|" .. (allowOne and 1 or 0)
+  local hit = histCache[ck]
+  if hit == nil then
+    hit = BuildHistory(link, days, minDays, allowOne) or false
+    histCache[ck] = hit
+  end
+  return hit or nil
+end
+
+function BuildHistory(link, days, minDays, allowOne)
   local map = ns.GetDays(link)
   if not map then return nil end
 

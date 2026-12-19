@@ -218,11 +218,37 @@ function ns.ToggleOptions()
 end
 
 ---------------------------------------------------------------------------
+-- The game's add-on menu (by the minimap); named in the TOC
+---------------------------------------------------------------------------
+function PriceGraphForever_OnAddonCompartmentClick(_, button)
+  ns.SafeCall("add-on menu", function()
+    if IsShiftKeyDown() then
+      ns.ShowCrafts()
+    elseif button == "RightButton" then
+      ns.ToggleWatchlist()
+    else
+      ns.ToggleOptions()
+    end
+  end)
+end
+
+function PriceGraphForever_OnAddonCompartmentEnter(_, menuButton)
+  GameTooltip:SetOwner(menuButton or UIParent, "ANCHOR_LEFT")
+  GameTooltip:AddLine("PriceGraphForever", C.accent[1], C.accent[2], C.accent[3])
+  GameTooltip:AddLine("Click: settings", 1, 1, 1)
+  GameTooltip:AddLine("Right-click: watchlist", 1, 1, 1)
+  GameTooltip:AddLine("Shift+click: what to craft", 1, 1, 1)
+  GameTooltip:Show()
+end
+
+function PriceGraphForever_OnAddonCompartmentLeave()
+  GameTooltip:Hide()
+end
+
+---------------------------------------------------------------------------
 -- Entry in Esc > Options > AddOns
 ---------------------------------------------------------------------------
-local loader = CreateFrame("Frame")
-loader:RegisterEvent("PLAYER_LOGIN")
-loader:SetScript("OnEvent", function()
+ns.On("PLAYER_LOGIN", function()
   local panel = CreateFrame("Frame")
   panel.name = "PriceGraphForever"
   local title = ns.Text(panel, "semibold", 16, C.text)

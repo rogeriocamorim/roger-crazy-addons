@@ -35,8 +35,8 @@ Press **Watch** in an item's price history window, or type `/pgf watch <item>`, 
 Prices are compared with the item's 7-day average. Below it by your deal threshold (10–40%, default 20%) is a **deal**; above it by your sell threshold is **high**.
 
 - The tooltip graph shows "Deal -27%" (green) or "High +24%" (orange) in its corner
-- In the auction house's Browse tab, deal and high listings are tinted and tagged with their % on the icon (unit buyout price)
-- A chat alert, with an optional sound, fires once per item per auction house visit when a deal shows up while you browse: for watched items only, or for all items
+- In the auction house's search results, deal and high rows are tinted and tagged with their % (the lowest price per item)
+- A chat alert, with an optional sound, fires once per item per auction house visit when a deal shows up in a search or on an item's price list: for watched items only, or for all items
 - Everything is set on the Deals page of `/pgf`
 
 Auctionator's own shopping tab is not changed.
@@ -51,6 +51,19 @@ Open each of your profession windows once and its recipes are remembered (Enchan
 - On the left, **Your recipes** lists everything you can craft, sorted by profit now or by 7-day average profit. `/pgf craft` opens it
 
 The add-on keeps its own daily copy of prices (up to 90 days) for watched items, the items you craft and their reagents, so the graphs can go back further than Auctionator's own price history setting.
+
+## Searching the auction house
+With the auction house open, these search through Auctionator:
+- **Search AH** in the price history window searches the item; on the Margin tab it becomes **Buy reagents** and searches every reagent of the recipe
+- Shift+click a watchlist row to search that item
+- Shift+click a recipe in the craft list to search its reagents
+
+## Add-on menu
+PriceGraphForever is in the game's add-on menu by the minimap: click for settings, right-click for the watchlist, Shift+click for what to craft.
+
+## Data
+- Graphs, the watchlist and the add-on's price archive refresh a few seconds after each Auctionator scan
+- The add-on's own price archive is kept separately for Alliance and Horde, since their auction houses have different prices. Merchant prices are shared
 
 ## Commands
 - `/pgf` opens or closes the settings window

@@ -33,6 +33,7 @@ local function SetHeader(link, hist)
   end
   header.name:SetText((color or ns.Hex(C.text)) .. name .. "|r")
   header.watch:Refresh()
+  header.search:Refresh()
 
   local price, age = ns.CurrentPrice(link)
   local parts = {}
@@ -288,6 +289,7 @@ local function CreateListRow(parent, i)
     if self.entry then
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
       GameTooltip:SetHyperlink(self.entry.link)
+      GameTooltip:AddLine("Shift+click: search the auction house for its reagents", 0.56, 0.53, 0.47)
       GameTooltip:Show()
     end
   end)
@@ -296,7 +298,10 @@ local function CreateListRow(parent, i)
     GameTooltip:Hide()
   end)
   row:SetScript("OnClick", function(self)
-    if self.entry then
+    if not self.entry then return end
+    if IsShiftKeyDown() then
+      ns.SearchReagents(self.entry.link)
+    else
       current = self.entry.link
       Refresh()
     end
@@ -354,19 +359,19 @@ local function BuildList()
 end
 
 local function Build()
-  frame = W.Window("PriceGraphForeverHistory", 760, 460, "Price History")
+  frame = W.Window("PriceGraphForeverHistory", 840, 460, "Price History")
   frame:SetResizable(true)
   if frame.SetResizeBounds then
-    frame:SetResizeBounds(640, 380)
+    frame:SetResizeBounds(720, 380)
   elseif frame.SetMinResize then
-    frame:SetMinResize(640, 380)
+    frame:SetMinResize(720, 380)
   end
 
   local pos = ns.DB().historyPos
   if pos then
     frame:ClearAllPoints()
     frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    if pos[5] and pos[6] then frame:SetSize(math.max(640, pos[5]), math.max(380, pos[6])) end
+    if pos[5] and pos[6] then frame:SetSize(math.max(720, pos[5]), math.max(380, pos[6])) end
   end
   local function Save()
     local p, _, rp, x, y = frame:GetPoint()
@@ -387,10 +392,10 @@ local function Build()
   header.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   header.name = ns.Text(header, "semibold", 15, C.text)
   header.name:SetPoint("TOPLEFT", header.icon, "TOPRIGHT", 10, -1)
-  header.name:SetPoint("RIGHT", header, "RIGHT", -330, 0)
+  header.name:SetPoint("RIGHT", header, "RIGHT", -450, 0)
   header.sub = ns.Text(header, "regular", 11, C.textDim)
   header.sub:SetPoint("BOTTOMLEFT", header.icon, "BOTTOMRIGHT", 10, 1)
-  header.sub:SetPoint("RIGHT", header, "RIGHT", -330, 0)
+  header.sub:SetPoint("RIGHT", header, "RIGHT", -450, 0)
 
   local watch = W.Button(header, "Watch", function()
     if current then ns.ToggleWatch(current) end
@@ -404,6 +409,23 @@ local function Build()
   end
   header.watch = watch
   ns.OnWatchChanged(function() watch:Refresh() end)
+
+  -- Price tab: search this item; Margin tab: search the recipe's reagents
+  local search = W.Button(header, "Search AH", function()
+    if not current then return end
+    if Tab() == "margin" and ns.RecipeFor(current) then
+      ns.SearchReagents(current)
+    else
+      ns.SearchAH({ ns.ItemName(current) })
+    end
+  end, 110)
+  search:SetPoint("RIGHT", watch, "LEFT", -8, 0)
+  search:SetHeight(26)
+  function search:Refresh()
+    local reagents = Tab() == "margin" and current and ns.RecipeFor(current)
+    self.text:SetText(reagents and "Buy reagents" or "Search AH")
+  end
+  header.search = search
 
   local range = W.Segmented(header, "Range", "historyRange", { { 7, "7d" }, { 14, "14d" }, { 30, "30d" }, { "all", "All" } })
   range:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 6)
@@ -502,6 +524,10 @@ end
 ns.OnSettingChanged(function() Refresh() end)
 if ns.OnRecipesChanged then ns.OnRecipesChanged(function() Refresh() end) end
 
+function ns.RefreshHistory()
+  if frame and frame:IsShown() then Refresh() end
+end
+
 function ns.ShowHistory(link, tab)
   if not link then return end
   if not frame then Build() end
@@ -524,10 +550,13 @@ function ns.ShowCrafts()
 end
 
 -- Alt+click an item (bags, chat links, loot...) opens its history.
-hooksecurefunc("HandleModifiedItemClick", function(link)
+local function OnModifiedClick(link)
   if ns.Get("altClick") and link and IsAltKeyDown() and not IsShiftKeyDown() and not IsControlKeyDown()
     and type(link) == "string" and link:find("item:", 1, true) then
     local tab = (Tab() == "margin" and ns.RecipeFor and ns.RecipeFor(link)) and "margin" or "price"
     ns.ShowHistory(link, tab)
   end
+end
+hooksecurefunc("HandleModifiedItemClick", function(link)
+  ns.SafeCall("Alt+click", OnModifiedClick, link)
 end)

@@ -1,11 +1,17 @@
 ## Interface: 16001
 ## Title: PriceGraphForever
-## Notes: 7-day auction house price graph (from Auctionator scans) in item tooltips. /pgf for settings.
-## Version: 1.5.3
+## Notes: Auction price history, deals and crafting margins from Auctionator scans in item tooltips. /pgf
+## Version: 1.6.0
 ## Author: rogeriocamorim
 ## X-Website: https://github.com/rogeriocamorim/roger-crazy-addons
 ## X-License: MIT
 ## X-Category: Auction
+## Category: Auction House
+## IconTexture: Interface\Icons\INV_Misc_Coin_02
+## AddonCompartmentFunc: PriceGraphForever_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: PriceGraphForever_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: PriceGraphForever_OnAddonCompartmentLeave
+## X-Curse-Project-ID: 1884591
 ## Dependencies: Auctionator
 ## OptionalDeps: ItemTree
 ## SavedVariables: PriceGraphForeverDB

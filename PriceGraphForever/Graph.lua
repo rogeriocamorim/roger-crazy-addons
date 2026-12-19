@@ -418,8 +418,8 @@ local function OnItem(tooltip, early)
   if (ns.Get("position") == "afterPrice") ~= early then return end
   if not ns.Get("enabled") or not ModifierOK() then return end
 
-  local _, link = tooltip:GetItem()
-  if not link then return end
+  local ok, _, link = pcall(tooltip.GetItem, tooltip)
+  if not ok or not link or ns.IsSecret(link) then return end
   local hist = ns.GetHistory(link, nil, nil, true)
   if not hist then return end
   tooltip.pgfAdded = true
@@ -466,11 +466,11 @@ local function Hook(early)
   local TDP = rawget(_G, "TooltipDataProcessor")
   if TDP and TDP.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TDP.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
-      if Allowed(tooltip) then OnItem(tooltip, early) end
+      if Allowed(tooltip) then ns.SafeCall("tooltip", OnItem, tooltip, early) end
     end)
   else
-    GameTooltip:HookScript("OnTooltipSetItem", function(tt) OnItem(tt, early) end)
-    ItemRefTooltip:HookScript("OnTooltipSetItem", function(tt) OnItem(tt, early) end)
+    GameTooltip:HookScript("OnTooltipSetItem", function(tt) ns.SafeCall("tooltip", OnItem, tt, early) end)
+    ItemRefTooltip:HookScript("OnTooltipSetItem", function(tt) ns.SafeCall("tooltip", OnItem, tt, early) end)
   end
 end
 
@@ -498,14 +498,14 @@ local function RefreshTooltip(tt)
   end
 end
 
-local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:RegisterEvent("MODIFIER_STATE_CHANGED")
-events:SetScript("OnEvent", function(self, event)
-  if event == "PLAYER_ENTERING_WORLD" then
-    self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-    Hook(false)
-  elseif event == "MODIFIER_STATE_CHANGED" and ns.Get("show") ~= "always" then
+local lateHooked = false
+ns.On("PLAYER_ENTERING_WORLD", function()
+  if lateHooked then return end
+  lateHooked = true
+  Hook(false)
+end)
+ns.On("MODIFIER_STATE_CHANGED", function()
+  if ns.Get("show") ~= "always" then
     RefreshTooltip(GameTooltip)
   end
 end)
