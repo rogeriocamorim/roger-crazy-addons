@@ -132,15 +132,19 @@ local function HookRows()
   local box = f and f.BrowseResultsFrame and f.BrowseResultsFrame.ItemList and f.BrowseResultsFrame.ItemList.ScrollBox
   local util = rawget(_G, "ScrollUtil")
   if not (box and util and util.AddInitializedFrameCallback) then return end
-  scrollBox = box
   -- Registered callbacks get the owner first; rows already shown do not.
-  util.AddInitializedFrameCallback(box, function(a, b, c)
+  local function OnRow(a, b, c)
     local row, data = a, b
     if a == ns then row, data = b, c end
     if type(row) == "table" and row.CreateTexture then
       ns.SafeCall("auction house row", DecorateRow, row, data)
     end
-  end, ns, true)
+  end
+  -- No pass over existing rows: the list may not be set up yet. Marked hooked
+  -- only when registering worked, so a failure is tried again next visit.
+  if pcall(util.AddInitializedFrameCallback, box, OnRow, ns, false) then
+    scrollBox = box
+  end
 end
 
 local function RedrawRows()
@@ -160,9 +164,6 @@ ns.On("AUCTION_HOUSE_SHOW", function()
   wipe(cache)
   wipe(alerted)
   HookRows()
-end)
-ns.On("ADDON_LOADED", function(_, name)
-  if name == "Blizzard_AuctionHouseUI" then HookRows() end
 end)
 
 -- Settings changes redraw the rows at once.
