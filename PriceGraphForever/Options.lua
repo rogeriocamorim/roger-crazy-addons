@@ -42,6 +42,7 @@ local function BuildPages(content)
   c1:Add(W.Note(c1, "\"Near the top\" is best effort: other add-ons may still add lines above it. Takes effect on the next tooltip."), 28)
   local c2 = W.Card(p, "Look")
   c2:Add(W.Segmented(c2, "Line colour", "lineColor", { { "cyan", "Cyan" }, { "gold", "Gold" } }), 50)
+  c2:Add(W.Toggle(c2, "Hide Auctionator's graph", "hideAuctionatorGraph", "Its small graph under item tooltips"), 40)
   Stack(p, { c1, c2 })
   pages.general = p
 

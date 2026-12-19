@@ -37,6 +37,7 @@ ns.defaults = {
   craftSort = "today",   -- craft list order: "today" (profit now) or "avg" (7-day average)
   footerCraft = true,    -- craft cost / profit line on the tooltip graph of crafted items
   marginTooltip = false, -- small margin graph on the tooltip of crafted items
+  hideAuctionatorGraph = true, -- hide Auctionator's own small graph under item tooltips
 }
 
 local listeners = {}

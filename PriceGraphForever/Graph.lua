@@ -509,3 +509,36 @@ ns.On("MODIFIER_STATE_CHANGED", function()
     RefreshTooltip(GameTooltip)
   end
 end)
+
+---------------------------------------------------------------------------
+-- Auctionator's own tooltip graph
+---------------------------------------------------------------------------
+-- Newer Auctionator builds draw a small price graph under item tooltips, with
+-- no setting for it. It shows the same data as ours, so it is hidden each
+-- time Auctionator shows it (Auctionator's files are not changed).
+local function AuctionatorGraphFrame()
+  local g = rawget(_G, "AuctionatorPriceGraph")
+  return type(g) == "table" and g.tooltipFrame or nil
+end
+
+local auctionatorHooked = false
+local function HookAuctionatorGraph()
+  local g = rawget(_G, "AuctionatorPriceGraph")
+  if auctionatorHooked or type(g) ~= "table" or type(g.ShowTooltipGraph) ~= "function" then return end
+  auctionatorHooked = true
+  hooksecurefunc(g, "ShowTooltipGraph", function()
+    if ns.Get("hideAuctionatorGraph") then
+      local f = AuctionatorGraphFrame()
+      if f then f:Hide() end
+    end
+  end)
+end
+
+HookAuctionatorGraph()
+ns.On("PLAYER_LOGIN", HookAuctionatorGraph)
+ns.OnSettingChanged(function(key)
+  if (key == nil or key == "hideAuctionatorGraph") and ns.Get("hideAuctionatorGraph") then
+    local f = AuctionatorGraphFrame()
+    if f then f:Hide() end
+  end
+end)

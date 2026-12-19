@@ -1,4 +1,4 @@
-# PriceGraphForever
+﻿# PriceGraphForever
 
 Adds an **Auction Price History** card to item tooltips, built from the prices Auctionator records when you scan the auction house.
 
@@ -32,7 +32,7 @@ Press **Watch** in an item's price history window, or type `/pgf watch <item>`, 
 - The panel refreshes every 30 seconds and right after you close the auction house, and reopens at login if you left it open
 
 ## Deal alerts
-Prices are compared with the item's 7-day average. Below it by your deal threshold (10–40%, default 20%) is a **deal**; above it by your sell threshold is **high**.
+Prices are compared with the item's 7-day average. Below it by your deal threshold (10â€“40%, default 20%) is a **deal**; above it by your sell threshold is **high**.
 
 - The tooltip graph shows "Deal -27%" (green) or "High +24%" (orange) in its corner
 - In the auction house's search results, deal and high rows are tinted and tagged with their % (the lowest price per item)
@@ -60,6 +60,9 @@ With the auction house open, these search through Auctionator:
 
 ## Add-on menu
 PriceGraphForever is in the game's add-on menu by the minimap: click for settings, right-click for the watchlist, Shift+click for what to craft.
+
+## Auctionator's own graph
+Newer Auctionator builds draw a small price graph under item tooltips, which shows the same prices. PriceGraphForever hides it; turn this off on the General page of `/pgf` ("Hide Auctionator's graph") to see both.
 
 ## Data
 - Graphs, the watchlist and the add-on's price archive refresh a few seconds after each Auctionator scan
