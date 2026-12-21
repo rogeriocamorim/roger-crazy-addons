@@ -134,6 +134,28 @@ function ns.ShortMoney(copper)
   return copper .. "|cffeda55fc|r"
 end
 
+-- Axis label for value v on an axis whose gridlines are `step` copper apart:
+-- as precise as the step, so 2s 5c / 2s 10c do not all read "2s".
+-- Second return: true when the label has two coins (needs a wider margin).
+local G, S, CC = "|cffffd700g|r", "|cffc7c7cfs|r", "|cffeda55fc|r"
+function ns.AxisMoney(v, step)
+  v = math.floor(v + 0.5)
+  if v < 0 then
+    local text, wide = ns.AxisMoney(-v, step)
+    return "-" .. text, wide
+  end
+  if v >= 10000 and step % 10000 ~= 0 then
+    local g, s = math.floor(v / 10000), math.floor(v / 100) % 100
+    if s == 0 then return g .. G, true end
+    return g .. G .. " " .. s .. S, true
+  elseif v >= 100 and v < 10000 and step % 100 ~= 0 then
+    local s, c = math.floor(v / 100), v % 100
+    if c == 0 then return s .. S, true end
+    return s .. S .. " " .. c .. CC, true
+  end
+  return ns.ShortMoney(v), false
+end
+
 ---------------------------------------------------------------------------
 -- Price history from Auctionator
 ---------------------------------------------------------------------------

@@ -90,6 +90,13 @@ function ns.RenderMargin(plot, m, compact)
   local step = NiceStep(hi - lo, compact and 2 or math.max(4, math.floor(ph / 35)))
   local yMin = math.floor(lo / step) * step
   local yMax = math.ceil(hi / step) * step
+  if not compact then
+    -- Two-coin labels (2s 5c), or a minus sign, need a wider margin
+    local _, wideTop = ns.AxisMoney(yMax, step)
+    local _, wideBottom = ns.AxisMoney(yMin, step)
+    left = (wideTop or wideBottom) and 58 or 40
+    pw = Wd - left - 6
+  end
 
   local function X(day) return left + (day - m.first) / math.max(1, days - 1) * pw end
   local function Y(v) return bottom + (v - yMin) / (yMax - yMin) * ph end
@@ -102,7 +109,7 @@ function ns.RenderMargin(plot, m, compact)
       ns.SetColor(g, C.rowLine)
       g:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", left, Y(v))
       g:SetSize(pw, 1)
-      Label(ns.ShortMoney(v), "RIGHT", left - 5, Y(v))
+      Label((ns.AxisMoney(v, step)), "RIGHT", left - 5, Y(v))
       v = v + step
     end
     local maxLabels = math.max(4, math.floor(pw / 48))

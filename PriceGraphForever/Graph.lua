@@ -76,6 +76,10 @@ function ns.Render(plot, data, o)
   local pts = data.points
   local days = data.today - data.first + 1
   local left, bottom, top = 36, 14, 4
+  local function AxisLeft(yMax, step)
+    local _, wide = ns.AxisMoney(yMax, step)
+    return wide and 52 or 36
+  end
   local pw, ph = Wd - left - 6, Ht - bottom - top
   local lineC = (o.lineColor == "gold") and C.accent or C.cyan
 
@@ -94,6 +98,9 @@ function ns.Render(plot, data, o)
   local yMin = math.floor(lo / step) * step
   local yMax = math.ceil(hi / step) * step
   if yMax == yMin then yMax = yMin + step end
+  -- Two-coin labels (2s 5c) need a wider margin
+  left = AxisLeft(yMax, step)
+  pw = Wd - left - 6
 
   local function X(day) return left + (day - data.first) / math.max(1, days - 1) * pw end
   local function Y(v) return bottom + (v - yMin) / (yMax - yMin) * ph end
@@ -111,7 +118,7 @@ function ns.Render(plot, data, o)
       g:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", left, y)
       g:SetSize(pw, 1)
     end
-    Label(ns.ShortMoney(v), "RIGHT", left - 5, y)
+    Label((ns.AxisMoney(v, step)), "RIGHT", left - 5, y)
     v = v + step
   end
 
