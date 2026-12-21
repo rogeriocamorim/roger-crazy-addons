@@ -79,6 +79,154 @@ function ns.TakeSnapshot()
 end
 
 ---------------------------------------------------------------------------
+-- Prices per scan: db.scans[faction][key] = { {t, price, qty}, ... }
+---------------------------------------------------------------------------
+local FULL_HOURS = 48       -- every scan kept this long
+local KEEP_SCAN_DAYS = 14   -- then one point per hour, kept this long
+local RECENT_DAYS = 3       -- hovered items are recorded this long after
+local SAME_SCAN = 120       -- seconds: a second callback for one scan
+
+-- Items you looked at are recorded for a few days.
+function ns.NoteViewed(link)
+  local key = ns.KeyFromLink(link)
+  if not key then return end
+  local db = ns.DB()
+  db.recent = db.recent or {}
+  local now = time()
+  local last = db.recent[key]
+  if not last or now - last.t > 60 then
+    db.recent[key] = { t = now, link = link }
+  end
+end
+
+local function ScanStore()
+  local db = ns.DB()
+  db.scans = db.scans or {}
+  local f = ns.Faction()
+  db.scans[f] = db.scans[f] or {}
+  return db.scans[f]
+end
+
+-- This faction's scan points for an item key (or nil).
+function ns.ScansFor(key)
+  local db = ns.DB()
+  local s = db.scans and db.scans[ns.Faction()]
+  return s and s[key]
+end
+
+-- Points older than FULL_HOURS become one per hour; older than 14 days go.
+local function Compact(list, now)
+  local fullFrom = now - FULL_HOURS * 3600
+  local dropBefore = now - KEEP_SCAN_DAYS * 86400
+  local out, bucket = {}, nil
+  local function Flush()
+    if bucket then
+      out[#out + 1] = { bucket.t, math.floor(bucket.sum / bucket.n + 0.5), bucket.qty }
+      bucket = nil
+    end
+  end
+  for _, p in ipairs(list) do
+    local t = p[1]
+    if t >= dropBefore then
+      if t >= fullFrom then
+        Flush()
+        out[#out + 1] = p
+      else
+        local hour = math.floor(t / 3600)
+        if bucket and bucket.hour ~= hour then Flush() end
+        if not bucket then bucket = { hour = hour, t = hour * 3600 + 1800, sum = 0, n = 0 } end
+        bucket.sum = bucket.sum + p[2]
+        bucket.n = bucket.n + 1
+        bucket.qty = p[3]
+      end
+    end
+  end
+  Flush()
+  return out
+end
+
+-- When in the day an item is cheapest: each scan's price against the average
+-- of that item's scans on the same day, grouped in 6 blocks of 4 hours.
+-- { blocks = {fraction or nil x6}, counts, cheap, dear, days, ready, any }
+local HOUR_BLOCKS, NEED_DAYS, NEED_PER_BLOCK = 6, 5, 2
+ns.HOUR_NEED_DAYS = NEED_DAYS
+function ns.HourProfile(link)
+  local key = link and ns.KeyFromLink(link)
+  local list = key and ns.ScansFor(key)
+  if not list or #list == 0 then return nil end
+  local daySum, dayN = {}, {}
+  for _, p in ipairs(list) do
+    local d = date("%Y%m%d", p[1])
+    daySum[d] = (daySum[d] or 0) + p[2]
+    dayN[d] = (dayN[d] or 0) + 1
+  end
+  local sum, n = {}, {}
+  for i = 1, HOUR_BLOCKS do sum[i], n[i] = 0, 0 end
+  local days = 0
+  for d in pairs(dayN) do days = days + 1 end
+  for _, p in ipairs(list) do
+    local d = date("%Y%m%d", p[1])
+    local avg = daySum[d] / dayN[d]
+    -- a day with a single scan says nothing about the time of day
+    if dayN[d] > 1 and avg > 0 then
+      local i = math.floor(tonumber(date("%H", p[1])) / 4) + 1
+      sum[i] = sum[i] + p[2] / avg
+      n[i] = n[i] + 1
+    end
+  end
+  local out = { blocks = {}, counts = n, days = days }
+  local filled = 0
+  for i = 1, HOUR_BLOCKS do
+    if n[i] >= NEED_PER_BLOCK then
+      out.blocks[i] = sum[i] / n[i] - 1
+      filled = filled + 1
+      if not out.cheap or out.blocks[i] < out.blocks[out.cheap] then out.cheap = i end
+      if not out.dear or out.blocks[i] > out.blocks[out.dear] then out.dear = i end
+    end
+  end
+  out.any = filled > 0
+  out.ready = days >= NEED_DAYS and filled >= 2
+  return out
+end
+
+local function TodayQty(key)
+  local today = ns.Today()
+  for _, e in ipairs(ns.AuctionatorEntries(key)) do
+    if e.rawDay == today then return e.available end
+  end
+end
+
+function ns.RecordScan()
+  local store = ScanStore()
+  local db = ns.DB()
+  local now = time()
+  local links, seen = Tracked(), {}
+  db.recent = db.recent or {}
+  for key, r in pairs(db.recent) do
+    if type(r) ~= "table" or now - (r.t or 0) > RECENT_DAYS * 86400 then
+      db.recent[key] = nil
+    else
+      links[#links + 1] = r.link
+    end
+  end
+  for _, link in ipairs(links) do
+    local key = link and ns.KeyFromLink(link)
+    if key and not seen[key] then
+      seen[key] = true
+      local price, age = ns.CurrentPrice(link)
+      if price and price > 0 and age == 0 then
+        local list = store[key] or {}
+        local last = list[#list]
+        if not last or now - last[1] >= SAME_SCAN then
+          list[#list + 1] = { now, price, TodayQty(key) }
+        end
+        store[key] = Compact(list, now)
+      end
+    end
+  end
+end
+
+---------------------------------------------------------------------------
 -- Auctionator scans: refresh everything right after its database changes
 ---------------------------------------------------------------------------
 local pendingUpdate = false
@@ -87,6 +235,7 @@ local function OnAuctionatorUpdate()
   pendingUpdate = true
   ns.After(3, "after a scan", function()
     pendingUpdate = false
+    ns.RecordScan()
     ns.ClearHistoryCache()
     ns.TakeSnapshot()
     if ns.RefreshWatchlist then ns.RefreshWatchlist() end
@@ -164,6 +313,10 @@ end)
 -- Fallback when Auctionator cannot tell us about its scans
 ns.On("AUCTION_HOUSE_CLOSED", function()
   if not dbUpdateHooked then
-    ns.After(5, "snapshot", ns.TakeSnapshot)
+    ns.After(5, "snapshot", function()
+      ns.RecordScan()
+      ns.ClearHistoryCache()
+      ns.TakeSnapshot()
+    end)
   end
 end)

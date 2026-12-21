@@ -169,6 +169,48 @@ function ns.RenderMargin(plot, m, compact)
   end
 end
 
+-- prof from ns.HourProfile: six bars (4-hour blocks) around a zero line,
+-- green below the day's average price, orange above.
+function ns.RenderHours(plot, prof)
+  local Release, Tex, _, Label = Tools(plot, "pgfHours")
+  Release()
+  if not prof then return end
+  local Wd, Ht = ns.PlotSize(plot)
+  if not Wd or Wd < 100 or not Ht or Ht < 30 then return end
+  local bottom = 14
+  local ph = Ht - bottom - 2
+  local mid = bottom + ph / 2
+  local maxV = 0.02
+  for i = 1, 6 do
+    if prof.blocks[i] then maxV = math.max(maxV, math.abs(prof.blocks[i])) end
+  end
+  local zero = Tex("ARTWORK", 0)
+  ns.SetColor(zero, C.textDim, 0.5)
+  zero:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", 0, mid)
+  zero:SetSize(Wd, 1)
+  local slot = Wd / 6
+  local bw = math.max(6, math.min(28, slot * 0.4))
+  for i = 1, 6 do
+    local cx = (i - 0.5) * slot
+    local v = prof.blocks[i]
+    if v then
+      local h = math.max(1, math.abs(v) / maxV * (ph / 2))
+      local b = Tex("ARTWORK", 1)
+      ns.SetColor(b, v < 0 and C.success or C.warning, 0.8)
+      if v < 0 then
+        b:SetPoint("TOP", plot, "BOTTOMLEFT", cx, mid)
+      else
+        b:SetPoint("BOTTOM", plot, "BOTTOMLEFT", cx, mid)
+      end
+      b:SetSize(bw, h)
+    end
+    local color = C.textMuted
+    if prof.ready and i == prof.cheap then color = C.success end
+    if prof.ready and i == prof.dear then color = C.warning end
+    Label(((i - 1) * 4) .. "h", "BOTTOM", cx, 0, color)
+  end
+end
+
 -- prof from ns.WeekdayProfile: two bars per weekday (craft cost, AH price).
 function ns.RenderWeekday(plot, prof)
   local Release, Tex, _, Label = Tools(plot, "pgfWeek")

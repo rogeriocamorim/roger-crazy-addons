@@ -11,13 +11,24 @@ local LIST_ROWS = 14
 local ROW_H = 26
 local WEEK_H = 118
 
-local frame, header, tabs, plotCard, stats, empty
+local frame, header, tabs, plotCard, stats, empty, hours, hoursText
 local plot, mplot, week, weekText, overlay
 local list, listRows, listOffset, listEntries = nil, {}, 0, {}
 local cross, hiRing, hiDot
 local current, hoverDay
 
 local function Tab() return ns.Get("historyTab") end
+
+-- 24 or 48 when the range is per scan ("24h" / "48h"), else nil.
+local function ScanHours()
+  local r = ns.Get("historyRange")
+  return (r == "24h" and 24) or (r == "48h" and 48) or nil
+end
+
+-- Range in days for daily data (per-scan ranges fall back to 7 days).
+local function DayRange()
+  return ScanHours() and 7 or ns.Get("historyRange")
+end
 
 local function SetHeader(link, hist)
   local itemID = tonumber(link:match("item:(%d+)"))
@@ -41,7 +52,9 @@ local function SetHeader(link, hist)
   if age then
     parts[#parts + 1] = (age == 0 and "scanned today") or (age == 1 and "scanned yesterday") or ("scanned " .. age .. " days ago")
   end
-  if hist then parts[#parts + 1] = #hist.points .. " days with data" end
+  if hist then
+    parts[#parts + 1] = #hist.points .. (hist.axis == "time" and " scans in range" or " days with data")
+  end
   header.sub:SetText(#parts > 0 and table.concat(parts, "   ·   ") or "No auction data from Auctionator yet")
 end
 
@@ -90,12 +103,51 @@ end
 ---------------------------------------------------------------------------
 -- Refresh
 ---------------------------------------------------------------------------
+local HOURS_H = 56   -- height of the time-of-day strip
+
+local function BlockName(i)
+  return ((i - 1) * 4) .. "-" .. (i * 4) .. "h"
+end
+
+local function Pct(v)
+  local p = math.floor(v * 100 + (v >= 0 and 0.5 or -0.5))
+  return (p > 0 and "+" or "") .. p .. "%"
+end
+
+-- The "by time of day" strip under the price graph (hidden without data).
+local function ShowHours(link)
+  local prof = ns.HourProfile(link)
+  if not (prof and prof.any) then
+    hours:Hide(); hoursText:Hide()
+    plot:SetPoint("BOTTOMRIGHT", -12, 32)
+    return
+  end
+  plot:SetPoint("BOTTOMRIGHT", -12, 54 + HOURS_H + 14)
+  hours:Show(); hoursText:Show()
+  ns.RenderHours(hours, prof)
+  if prof.ready then
+    hoursText:SetText(string.format("By time of day:  usually cheapest %s%s (%s)|r,  priciest %s%s (%s)|r",
+      ns.Hex(C.success), BlockName(prof.cheap), Pct(prof.blocks[prof.cheap]),
+      ns.Hex(C.warning), BlockName(prof.dear), Pct(prof.blocks[prof.dear])))
+  else
+    hoursText:SetText(string.format("By time of day: not enough scans yet (%d of %d days)",
+      math.min(prof.days, ns.HOUR_NEED_DAYS), ns.HOUR_NEED_DAYS))
+  end
+end
+
 local function RefreshPrice(link)
-  local hist = ns.GetHistory(link, ns.Get("historyRange"), 2)
+  local hours = ScanHours()
+  local hist
+  if hours then
+    hist = ns.GetScans(link, hours)
+  else
+    hist = ns.GetHistory(link, ns.Get("historyRange"), 2)
+  end
   SetHeader(link, hist)
   mplot:Hide(); week:Hide(); weekText:Hide(); list:Hide()
   plotCard:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -14)
   plot:Show()
+  ShowHours(link)
   plot.data = hist
   if hist then
     empty:Hide()
@@ -107,19 +159,24 @@ local function RefreshPrice(link)
   else
     ns.Render(plot, nil)
     stats:SetText("")
-    empty:SetText("Not enough scans yet. Scan the auction house with Auctionator on a few days.")
+    if hours then
+      empty:SetText("Not enough scans recorded in the last " .. hours .. " hours yet.\n"
+        .. "Prices are saved after each Auctionator scan for watched, crafted\nand recently viewed items.")
+    else
+      empty:SetText("Not enough scans yet. Scan the auction house with Auctionator on a few days.")
+    end
     empty:Show()
   end
 end
 
 local function RefreshMargin(link)
   SetHeader(link, nil)
-  plot:Hide()
+  plot:Hide(); hours:Hide(); hoursText:Hide()
   list:Show()
   plotCard:SetPoint("TOPLEFT", header, "BOTTOMLEFT", LIST_W + 12, -14)
   RefreshList()
 
-  local m, recipe = ns.GetMargin(link, ns.Get("historyRange"))
+  local m, recipe = ns.GetMargin(link, DayRange())
   mplot.data = m
   if not recipe then
     mplot:Hide(); week:Hide(); weekText:Hide()
@@ -200,10 +257,10 @@ local function OnHoverUpdate()
   hiDot:ClearAllPoints(); hiDot:SetPoint("CENTER", target, "BOTTOMLEFT", x, y); hiDot:Show()
 
   local L = { 0.85, 0.8, 0.7 }
-  local ts = time() - (data.today - best.day) * 86400
+  local ts = best.t or (time() - (data.today - best.day) * 86400)
   GameTooltip:SetOwner(overlay, "ANCHOR_CURSOR")
   GameTooltip:ClearLines()
-  GameTooltip:AddLine(date("%A, %d %B", ts), C.accent[1], C.accent[2], C.accent[3])
+  GameTooltip:AddLine(date(best.t and "%A %H:%M" or "%A, %d %B", ts), C.accent[1], C.accent[2], C.accent[3])
   if margin then
     GameTooltip:AddDoubleLine("AH price", ns.Money(best.price), L[1], L[2], L[3], 1, 1, 1)
     GameTooltip:AddDoubleLine("Craft cost", ns.Money(best.cost), L[1], L[2], L[3], 1, 1, 1)
@@ -215,7 +272,7 @@ local function OnHoverUpdate()
       GameTooltip:AddLine("Some reagent prices carried over from an earlier day", 0.56, 0.53, 0.47)
     end
   else
-    GameTooltip:AddDoubleLine("Lowest", ns.Money(best.low), L[1], L[2], L[3], 1, 1, 1)
+    GameTooltip:AddDoubleLine(best.t and "Price" or "Lowest", ns.Money(best.low), L[1], L[2], L[3], 1, 1, 1)
     if best.high and best.high ~= best.low then
       GameTooltip:AddDoubleLine("Highest low", ns.Money(best.high), L[1], L[2], L[3], 1, 1, 1)
     end
@@ -359,19 +416,19 @@ local function BuildList()
 end
 
 local function Build()
-  frame = W.Window("PriceGraphForeverHistory", 840, 460, "Price History")
+  frame = W.Window("PriceGraphForeverHistory", 900, 480, "Price History")
   frame:SetResizable(true)
   if frame.SetResizeBounds then
-    frame:SetResizeBounds(720, 380)
+    frame:SetResizeBounds(780, 400)
   elseif frame.SetMinResize then
-    frame:SetMinResize(720, 380)
+    frame:SetMinResize(780, 400)
   end
 
   local pos = ns.DB().historyPos
   if pos then
     frame:ClearAllPoints()
     frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    if pos[5] and pos[6] then frame:SetSize(math.max(720, pos[5]), math.max(380, pos[6])) end
+    if pos[5] and pos[6] then frame:SetSize(math.max(780, pos[5]), math.max(400, pos[6])) end
   end
   local function Save()
     local p, _, rp, x, y = frame:GetPoint()
@@ -392,15 +449,15 @@ local function Build()
   header.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   header.name = ns.Text(header, "semibold", 15, C.text)
   header.name:SetPoint("TOPLEFT", header.icon, "TOPRIGHT", 10, -1)
-  header.name:SetPoint("RIGHT", header, "RIGHT", -450, 0)
+  header.name:SetPoint("RIGHT", header, "RIGHT", -516, 0)
   header.sub = ns.Text(header, "regular", 11, C.textDim)
   header.sub:SetPoint("BOTTOMLEFT", header.icon, "BOTTOMRIGHT", 10, 1)
-  header.sub:SetPoint("RIGHT", header, "RIGHT", -450, 0)
+  header.sub:SetPoint("RIGHT", header, "RIGHT", -516, 0)
 
   local watch = W.Button(header, "Watch", function()
     if current then ns.ToggleWatch(current) end
   end, 92)
-  watch:SetPoint("TOPRIGHT", header, "TOPRIGHT", -222, -16)
+  watch:SetPoint("TOPRIGHT", header, "TOPRIGHT", -288, -16)
   watch:SetHeight(26)
   function watch:Refresh()
     local on = current and ns.IsWatched(current)
@@ -427,9 +484,10 @@ local function Build()
   end
   header.search = search
 
-  local range = W.Segmented(header, "Range", "historyRange", { { 7, "7d" }, { 14, "14d" }, { 30, "30d" }, { "all", "All" } })
+  local range = W.Segmented(header, "Range", "historyRange", { { "24h", "24h" }, { "48h", "48h" },
+    { 7, "7d" }, { 14, "14d" }, { 30, "30d" }, { "all", "All" } })
   range:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 6)
-  range:SetSize(210, 50)
+  range:SetSize(276, 50)
 
   BuildList()
 
@@ -449,6 +507,16 @@ local function Build()
   plot:SetPoint("TOPLEFT", 8, -12)
   plot:SetPoint("BOTTOMRIGHT", -12, 32)
 
+  -- Price view: time-of-day strip under the graph
+  hours = CreateFrame("Frame", nil, plotCard)
+  hours:SetPoint("BOTTOMLEFT", 48, 54)
+  hours:SetPoint("RIGHT", plotCard, "RIGHT", -18, 0)
+  hours:SetHeight(HOURS_H)
+  hours:Hide()
+  hoursText = ns.Text(plotCard, "regular", 11, C.textDim)
+  hoursText:SetPoint("BOTTOMLEFT", 12, 32)
+  hoursText:Hide()
+
   -- Margin view: graph on top, weekday chart below
   week = CreateFrame("Frame", nil, plotCard)
   week:SetPoint("BOTTOMLEFT", 48, 54)
@@ -461,7 +529,7 @@ local function Build()
   mplot:SetPoint("RIGHT", plotCard, "RIGHT", -12, 0)
   mplot:SetPoint("BOTTOM", week, "TOP", 0, 16)
 
-  for _, f in ipairs({ plot, mplot, week }) do
+  for _, f in ipairs({ plot, mplot, week, hours }) do
     f:SetScript("OnSizeChanged", function()
       if frame:IsShown() then Refresh() end
     end)

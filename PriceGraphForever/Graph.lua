@@ -3,7 +3,8 @@ local ADDON, ns = ...
 local C, W = ns.C, ns.W
 local WHITE, CIRCLE = W.WHITE, W.CIRCLE
 
-local BLOCK_W = 290   -- width the tooltip reserves for the block
+local BLOCK_W = 290   -- width the tooltip reserves for the block (and the block's width)
+local SPACER = "Interface\\AddOns\\PriceGraphForever\\Media\\blank"  -- fully transparent
 local BLOCK_H = 172   -- height the tooltip reserves for the block
 
 ---------------------------------------------------------------------------
@@ -114,27 +115,52 @@ function ns.Render(plot, data, o)
     v = v + step
   end
 
-  -- Vertical grid + day labels (weekday names up to 7 days, dates beyond)
-  local maxLabels = math.max(4, math.floor(pw / 48))
-  local every = (days <= 7 and 1) or math.max(1, math.ceil(days / maxLabels))
-  if days > 7 and days <= 14 then every = 2 end
-  local now = time()
-  for d = data.first, data.today do
-    if (data.today - d) % every == 0 then
-      local x = X(d)
-      if o.drawGrid then
-        local g = Tex("BACKGROUND", 1)
-        ns.SetColor(g, C.rowLine)
-        g:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, bottom)
-        g:SetSize(1, ph)
+  local timeAxis = data.axis == "time"
+  if timeAxis then
+    -- Vertical grid + hour labels: every 3 hours (24h) or 6 hours (48h); the
+    -- weekday at midnight.
+    local stepH = (data.hours or 24) <= 24 and 3 or 6
+    local tEnd = data.t0 + (data.hours or 24) * 3600
+    local t = data.t0 - (data.t0 % 3600) + 3600
+    while t <= tEnd do
+      local hour = tonumber(date("%H", t))
+      if hour % stepH == 0 then
+        local x = X(data.first + (t - data.t0) / 86400)
+        if x > left + 10 and x < left + pw - 10 then
+          if o.drawGrid then
+            local g = Tex("BACKGROUND", 1)
+            ns.SetColor(g, C.rowLine)
+            g:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, bottom)
+            g:SetSize(1, ph)
+          end
+          Label(hour == 0 and date("%a", t) or date("%H:%M", t), "BOTTOM", x, 0)
+        end
       end
-      local ts = now - (data.today - d) * 86400
-      Label(date(days <= 7 and "%a" or "%d/%m", ts), "BOTTOM", x, 0)
+      t = t + 3600
+    end
+  else
+    -- Vertical grid + day labels (weekday names up to 7 days, dates beyond)
+    local maxLabels = math.max(4, math.floor(pw / 48))
+    local every = (days <= 7 and 1) or math.max(1, math.ceil(days / maxLabels))
+    if days > 7 and days <= 14 then every = 2 end
+    local now = time()
+    for d = data.first, data.today do
+      if (data.today - d) % every == 0 then
+        local x = X(d)
+        if o.drawGrid then
+          local g = Tex("BACKGROUND", 1)
+          ns.SetColor(g, C.rowLine)
+          g:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, bottom)
+          g:SetSize(1, ph)
+        end
+        local ts = now - (data.today - d) * 86400
+        Label(date(days <= 7 and "%a" or "%d/%m", ts), "BOTTOM", x, 0)
+      end
     end
   end
 
   -- Listed quantity bars (bottom quarter)
-  if o.drawQty then
+  if o.drawQty and not timeAxis then
     local maxQ = 0
     for _, p in ipairs(pts) do maxQ = math.max(maxQ, p.qty or 0) end
     if maxQ > 0 then
@@ -150,7 +176,7 @@ function ns.Render(plot, data, o)
   end
 
   -- Low-high band
-  if o.drawBand then
+  if o.drawBand and not timeAxis then
     for _, p in ipairs(pts) do
       local b = Tex("ARTWORK", 1)
       ns.SetColor(b, lineC, 0.22)
@@ -425,6 +451,7 @@ local function OnItem(tooltip, early)
   tooltip.pgfAdded = true
 
   ns.lastLink = link
+  if ns.NoteViewed then ns.NoteViewed(link) end
   if ns.OnLastItem then ns.OnLastItem() end
 
   local name = tooltip:GetName()
@@ -439,7 +466,7 @@ local function OnItem(tooltip, early)
   local lines = math.ceil((height + 6) / (fh + 2))
 
   tooltip:AddLine(" ")
-  tooltip:AddLine("|T" .. WHITE .. ":1:" .. BLOCK_W .. "|t") -- sets a minimum width; hidden under the block
+  tooltip:AddLine("|T" .. SPACER .. ":1:" .. BLOCK_W .. "|t") -- an invisible line that sets the tooltip's minimum width
   local firstIdx = tooltip:NumLines()
   for _ = 2, lines do tooltip:AddLine(" ") end
 
@@ -450,9 +477,9 @@ local function OnItem(tooltip, early)
   end
   b:SetFrameLevel(tooltip:GetFrameLevel() + 2)
   b:ClearAllPoints()
-  b.fixedW, b.fixedH = BLOCK_W + 8, height
+  b.fixedW, b.fixedH = BLOCK_W, height
   b:SetSize(b.fixedW, b.fixedH)
-  b:SetPoint("TOPLEFT", _G[name .. "TextLeft" .. firstIdx], "TOPLEFT", -4, 3)
+  b:SetPoint("TOPLEFT", _G[name .. "TextLeft" .. firstIdx], "TOPLEFT", 0, 3)
   b:Show()
   b:SetData(hist, link)
   tooltip:Show()

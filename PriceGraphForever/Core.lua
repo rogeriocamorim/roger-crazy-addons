@@ -270,17 +270,42 @@ function BuildHistory(link, days, minDays, allowOne)
   return ns.Summarize({ today = today, first = first, days = days, points = points })
 end
 
+-- Recorded scans in the last `hours` hours as a graph: same shape as
+-- ns.GetHistory, with fractional day numbers (first = 0, today = hours/24),
+-- axis = "time", and p.t on each point. nil with fewer than 2 points.
+function ns.GetScans(link, hours)
+  local key = link and ns.KeyFromLink(link)
+  local list = key and ns.ScansFor and ns.ScansFor(key)
+  if not list then return nil end
+  local now = time()
+  local t0 = now - hours * 3600
+  local points = {}
+  for _, p in ipairs(list) do
+    if p[1] >= t0 then
+      points[#points + 1] = { day = (p[1] - t0) / 86400, t = p[1], low = p[2], high = p[2], qty = p[3] }
+    end
+  end
+  if #points < 2 then return nil, #points end
+  return ns.Summarize({ axis = "time", t0 = t0, hours = hours, first = 0, today = hours / 24,
+    days = hours .. "h", points = points }), #points
+end
+
 -- Auctionator's current price and its age in days for a link (either may be nil).
 function ns.CurrentPrice(link)
   local api = rawget(_G, "Auctionator") and Auctionator.API and Auctionator.API.v1
   if not api then return nil end
+  -- "item:ID" placeholders (items not cached yet) go through the ID calls
+  local id = link and not link:find("|H", 1, true) and tonumber(link:match("item:(%d+)"))
+  local priceFn = id and api.GetAuctionPriceByItemID or api.GetAuctionPriceByItemLink
+  local ageFn = id and api.GetAuctionAgeByItemID or api.GetAuctionAgeByItemLink
+  local arg = id or link
   local price, age
-  if type(api.GetAuctionPriceByItemLink) == "function" then
-    local ok, v = pcall(api.GetAuctionPriceByItemLink, ADDON, link)
+  if type(priceFn) == "function" then
+    local ok, v = pcall(priceFn, ADDON, arg)
     if ok then price = v end
   end
-  if type(api.GetAuctionAgeByItemLink) == "function" then
-    local ok, v = pcall(api.GetAuctionAgeByItemLink, ADDON, link)
+  if type(ageFn) == "function" then
+    local ok, v = pcall(ageFn, ADDON, arg)
     if ok then age = v end
   end
   return price, age

@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: PriceGraphForever
 ## Notes: Auction price history, deals and crafting margins from Auctionator scans in item tooltips. /pgf
-## Version: 1.6.2
+## Version: 1.7.0
 ## Author: rogeriocamorim
 ## X-Website: https://github.com/rogeriocamorim/roger-crazy-addons
 ## X-License: MIT

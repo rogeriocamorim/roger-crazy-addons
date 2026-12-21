@@ -61,6 +61,7 @@ local function BuildPages(content)
   end, 170)
   open:SetPoint("LEFT")
   h2:Add(openRow, 30)
+  h2:Add(W.Note(h2, "Its 24h and 48h ranges show each scan: prices are saved after every Auctionator scan for watched, crafted and recently viewed items, for 14 days."), 44)
   Stack(p, { h1, h2 })
   pages.history = p
 

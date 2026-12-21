@@ -22,6 +22,13 @@ Type `/pgf` (or `/pricegraph`) to open the settings window, also listed under Es
 - Hover the graph to see a day's lowest price, highest low, how many were listed and how it compares to the average
 - Header shows Auctionator's current price and how long ago it was scanned
 
+## Prices per scan
+Auctionator keeps one price per day, so several scans on the same day merge. PriceGraphForever also saves the price at every Auctionator scan, with its time, for watched items, items you craft and their reagents, and items you looked at in the last 3 days.
+
+- The price history window's **24h** and **48h** ranges plot each scan, with hours on the axis
+- **By time of day** under the price graph compares each scan with that day's average, in 4-hour blocks, and names when the item is usually cheapest and priciest. It needs scans on 5 different days
+- Every scan is kept for 48 hours, then one point per hour for 14 days
+
 ## Watchlist
 Press **Watch** in an item's price history window, or type `/pgf watch <item>`, to add it to your watchlist. `/pgf watch` opens the watchlist panel.
 
